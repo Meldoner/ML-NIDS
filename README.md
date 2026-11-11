@@ -14,6 +14,9 @@ Network IDS уровня MVP: агент собирает и агрегируе�
 
 ## Документация
 
+- [План дипломного проекта](docs/plan.md) и [этапы реализации](docs/implementation-steps.md)
+- [Архитектурные решения](docs/architecture-plan.md) и [сравнение с курсовой](docs/coursework-comparison.md)
+- [Этап 1. Воспроизведение результатов Python на CIC-IDS2017](docs/experiments/README.md)
 - Подробная инструкция запуска и тестирования: [USAGE.md](USAGE.md)
 - Архитектура по arc42: [docs/architecture-arc42.md](docs/architecture-arc42.md)
 - Диаграмма: [docs/diagram.puml](docs/diagram.puml)
@@ -116,13 +119,14 @@ POST `/api/v1/traffic` принимает батч flow-записей:
 
 ## Тесты
 
-Unit-тесты правил выполняются из каталога анализатора:
+Из корня проекта в виртуальном окружении можно запустить тесты правил и контрольных примеров без загрузки PCAP.
 
 ```bash
-pip install -r analyzer/requirements-dev.txt
-cd analyzer
-pytest
+python -m pip install -r agent/requirements.txt -r analyzer/requirements-dev.txt
+python -m pytest -q
 ```
+
+Для контрольного прогона на открытых записях выполните `python -m scripts.baseline --fetch --export`. Повторный запуск `python -m scripts.baseline` использует локальный кэш. [Методика, версии и ограничения](docs/experiments/README.md).
 
 ## Лицензия
 

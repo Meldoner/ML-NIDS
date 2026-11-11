@@ -1,0 +1,117 @@
+{
+  "code_sha256": {
+    "agent/sniffer.py": "5ab3958afe0c4bfbb381c7a94762e5e8a6bf36cd80eae8007391420cbbdcd634",
+    "analyzer/rules.py": "cc1a723aa79f083f800648d727b0a0e80ba235b51c16bff9f0c4bd4d0f77b766"
+  },
+  "episodes": {
+    "fri-ddos": {
+      "alerts_sha256": "4a9ff6f8d79d7692abdb43df5ea940aff94111f51d20a533cef41ef4aa737473",
+      "by_rule": {
+        "port_scan": 2,
+        "syn_flood": 1
+      },
+      "duration_s": 1.0,
+      "flows": 463,
+      "flows_sha256": "4ce47e7334fac5b877e845cb2f749ad386bef4b67abfe9b76a9099daa693580d",
+      "frames": 3694,
+      "ipv4": 3694,
+      "matching_packets": 729
+    },
+    "fri-scan": {
+      "alerts_sha256": "919fd1d905232c3b20f038a0686876d3ff2eb164190f8a654a571a2ac5b71105",
+      "by_rule": {
+        "port_scan": 1,
+        "syn_ack_imbalance": 1,
+        "syn_flood": 4
+      },
+      "duration_s": 5.0,
+      "first_port_scan": {
+        "dst_ip": "192.168.10.50",
+        "dst_port": 3389,
+        "message": "Possible port scan: 21 ports in 5.0s",
+        "metadata": {
+          "port_count": 21
+        },
+        "rule": "port_scan",
+        "severity": "medium",
+        "src_ip": "172.16.0.1",
+        "src_port": 62393,
+        "timestamp": 1499449928.74762
+      },
+      "flows": 8133,
+      "flows_sha256": "deda7d44327cdd633891d6b0c705a27d39d02d94cc1142c9ed7d4690bfbce415",
+      "frames": 8415,
+      "ipv4": 8414,
+      "matching_packets": 4008
+    },
+    "mon-normal": {
+      "alerts_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "by_rule": {},
+      "duration_s": 20.0,
+      "flows": 125,
+      "flows_sha256": "0bd711ab64eac72b36939bf85fb58e632937bae872e12d383c6e0d587caf2810",
+      "frames": 461,
+      "ipv4": 446
+    },
+    "thu-background": {
+      "duration_s": 20.0,
+      "frames": 35,
+      "ipv4": 15
+    },
+    "thu-scan": {
+      "duration_s": 5.0,
+      "frames": 6425,
+      "ipv4": 6406,
+      "matching_packets": 3962
+    },
+    "tue-background": {
+      "duration_s": 20.0,
+      "frames": 969,
+      "ipv4": 948
+    },
+    "tue-ftp": {
+      "duration_s": 10.0,
+      "frames": 2385,
+      "ipv4": 2329,
+      "matching_packets": 142
+    },
+    "tue-ssh": {
+      "alerts_sha256": "14e674969ba0e34fd8ce4f938ed963edd5752ab2244385ad7545ebb60f1a9ef6",
+      "by_rule": {
+        "port_scan": 1
+      },
+      "duration_s": 10.0,
+      "flows": 291,
+      "flows_sha256": "16f67dd7eaad342a62f48a3ebbfa4e8ac17722e549f881c4ac96515f40713131",
+      "frames": 1194,
+      "ipv4": 1089,
+      "matching_packets": 210
+    },
+    "wed-goldeneye": {
+      "alerts_sha256": "a133115667171c36acd28c79ddb8f48b160d7a90dc56dd66c405413577a2af75",
+      "by_rule": {
+        "horizontal_scan": 1,
+        "multi_target_scan": 1,
+        "port_scan": 1
+      },
+      "duration_s": 5.0,
+      "flows": 883,
+      "flows_sha256": "e9170015f90977e6c761f5e529905bd0d6dfe0578596993d0ad4d3803bec805b",
+      "frames": 1920,
+      "ipv4": 1916,
+      "matching_packets": 800
+    },
+    "wed-hulk": {
+      "duration_s": 1.0,
+      "frames": 14256,
+      "ipv4": 14242,
+      "matching_packets": 7817
+    }
+  },
+  "manifest_sha256": "124849731a7de2b1648f26427e630dcd40f35e3d4db212789d8ab52ccbffc319",
+  "packages": {
+    "requests": "2.34.1",
+    "scapy": "2.7.0"
+  },
+  "python": "3.12.3"
+}
