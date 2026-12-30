@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Meldoner/ML-NIDS/contracts"
+	"github.com/Meldoner/ML-NIDS/internal/traffic"
 	"github.com/gopacket/gopacket"
 	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcapgo"
@@ -74,7 +74,7 @@ func TestFlagsAndMoments(t *testing.T) {
 		f.null != 1 || f.xmas != 1 || *interval.Stats.FinOnlyCount != 1 {
 		t.Fatalf("flags: %+v", f)
 	}
-	input, err := interval.ModelInput(contracts.FeatureVersion)
+	input, err := interval.ModelInput(traffic.FeatureVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func capture(t *testing.T, times ...int64) []byte {
 
 func TestBatchingDoesNotChangeStatistics(t *testing.T) {
 	data := capture(t, 0, 30000, 10000, 99999, 100000, 99999, 200000, 900000)
-	var want []contracts.Interval
+	var want []traffic.Interval
 	for _, opt := range []struct {
 		period        float64
 		size, batches int
@@ -125,10 +125,10 @@ func TestBatchingDoesNotChangeStatistics(t *testing.T) {
 			s.report.Windows != 4 || s.report.Partial != 1 || s.report.PayloadBytes != 14 {
 			t.Fatalf("%v: %+v", opt, s.report)
 		}
-		var got []contracts.Interval
+		var got []traffic.Interval
 		d := json.NewDecoder(&out)
 		for d.More() {
-			var batch contracts.TrafficBatch
+			var batch traffic.Batch
 			if err := d.Decode(&batch); err != nil {
 				t.Fatal(err)
 			}

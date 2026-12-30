@@ -1,4 +1,4 @@
-package contracts
+package traffic
 
 import (
 	"bytes"
@@ -9,12 +9,6 @@ import (
 	"strings"
 	"unicode/utf8"
 )
-
-type Receipt struct {
-	BatchID    string `json:"batch_id"`
-	ReceivedAt int64  `json:"received_at_us"`
-	Duplicate  bool   `json:"duplicate"`
-}
 
 // Require explicit zeros and false even though these are valid Go defaults.
 func (i *Interval) UnmarshalJSON(data []byte) error {
@@ -38,7 +32,7 @@ func (i *Interval) UnmarshalJSON(data []byte) error {
 
 func validID(s string) bool { return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 128 }
 
-func (b TrafficBatch) Validate() error {
+func (b Batch) Validate() error {
 	if !validID(b.SensorID) || !validID(b.RunID) || !validID(b.BatchID) || b.Version != FeatureVersion || len(b.Intervals) == 0 {
 		return errors.New("invalid batch identifiers, version or size")
 	}
@@ -93,6 +87,31 @@ func (i Interval) validate() error {
 		f.GetPshCount(), f.GetUrgCount(), f.GetNullFlagCount(), f.GetXmasFlagCount()} {
 		if v > n || (i.Protocol != "TCP" && v != 0) {
 			return errors.New("invalid TCP counters")
+		}
+	}
+	return nil
+}
+
+func (i Interval) validateMeasurements() error {
+	if i.ID == "" || i.Start < 0 || i.Start > i.FirstSeen || i.FirstSeen > i.LastSeen || i.LastSeen >= i.End {
+		return fmt.Errorf("invalid interval %q", i.ID)
+	}
+	if i.Stats.FlowFeatures.GetPacketCount() == 0 {
+		return fmt.Errorf("no packets in interval %q", i.ID)
+	}
+	msg := i.Stats.FlowFeatures.ProtoReflect()
+	fields := msg.Descriptor().Fields()
+	for j := 0; j < fields.Len(); j++ {
+		field := fields.Get(j)
+		switch field.Name() {
+		case "flow_duration_ms", "packets_per_sec", "bytes_per_sec":
+			if msg.Has(field) {
+				return fmt.Errorf("interval includes derived field %s", field.Name())
+			}
+		default:
+			if !msg.Has(field) {
+				return fmt.Errorf("missing feature %s", field.Name())
+			}
 		}
 	}
 	return nil

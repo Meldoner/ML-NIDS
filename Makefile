@@ -7,16 +7,16 @@ check:
 
 generate:
 	mkdir -p build/go build/python
-	python -m grpc_tools.protoc -Iproto \
+	python -m grpc_tools.protoc -Icontracts/proto \
 		--python_out=build/python --grpc_python_out=build/python \
 		--go_out=paths=source_relative:build/go \
-		--go-grpc_out=paths=source_relative:build/go proto/nids/v1/predict.proto
+		--go-grpc_out=paths=source_relative:build/go contracts/proto/nids/v1/predict.proto
 
 verify: generate
 	go test -mod=readonly ./...
-	CGO_ENABLED=0 go build -mod=readonly -trimpath -o build/ml-nids-agent ./agent-go
-	CGO_ENABLED=0 go build -mod=readonly -trimpath -o build/ml-nids-analyzer ./analyzer-go
-	PYTHONPATH=build/python python -m pytest -q tests contracts
+	CGO_ENABLED=0 go build -mod=readonly -trimpath -o build/ml-nids-agent ./cmd/agent
+	CGO_ENABLED=0 go build -mod=readonly -trimpath -o build/ml-nids-analyzer ./cmd/analyzer
+	PYTHONPATH=build/python python -m pytest -q tests
 	python scripts/check_links.py
 	mkdir -p build/diagrams
 	java -Djava.awt.headless=true -jar "$(PLANTUML_JAR)" -failfast2 -tsvg -o "$(CURDIR)/build/diagrams" docs/diagrams/*.puml

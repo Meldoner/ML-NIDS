@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/Meldoner/ML-NIDS/contracts"
+	"github.com/Meldoner/ML-NIDS/internal/traffic"
 	"github.com/gopacket/gopacket"
 )
 
@@ -37,8 +37,8 @@ type report struct {
 type stream struct {
 	width, period int64 // microseconds of observation time
 	batchSize     int
-	batch         contracts.TrafficBatch
-	write         func(*contracts.TrafficBatch) error
+	batch         traffic.Batch
+	write         func(*traffic.Batch) error
 	report        report
 
 	start, end, due int64
@@ -50,8 +50,8 @@ func newStream(c config, w io.Writer) *stream {
 	encoder := json.NewEncoder(w)
 	return &stream{
 		width: int64(c.windowMS) * 1000, period: int64(c.batchSeconds * 1e6), batchSize: c.batchSize,
-		write: func(b *contracts.TrafficBatch) error { return encoder.Encode(b) },
-		batch: contracts.TrafficBatch{SensorID: c.sensor, RunID: c.run, Version: contracts.FeatureVersion},
+		write: func(b *traffic.Batch) error { return encoder.Encode(b) },
+		batch: traffic.Batch{SensorID: c.sensor, RunID: c.run, Version: traffic.FeatureVersion},
 	}
 }
 

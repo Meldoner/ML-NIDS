@@ -1,11 +1,10 @@
 **
-!agent-go/*.go
-!analyzer-go/*.go
+!cmd/**/*.go
+!internal/**/*.go
 !.github/workflows/check.yml
 !tools/check.Dockerfile
 !contracts/**
 !docs/**
-!proto/**
 !scripts/*.py
 !tests/**
 !tools/requirements.lock

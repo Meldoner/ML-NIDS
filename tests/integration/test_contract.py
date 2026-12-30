@@ -12,12 +12,13 @@ from nids.v1 import predict_pb2 as pb
 from nids.v1 import predict_pb2_grpc as rpc
 
 
-HERE = Path(__file__).parent
-API = yaml.safe_load((HERE / "openapi.yaml").read_text())
+ROOT = Path(__file__).resolve().parents[2]
+CONTRACTS = ROOT / "contracts"
+API = yaml.safe_load((CONTRACTS / "openapi.yaml").read_text())
 
 
 def example(name):
-    return json.loads((HERE / "examples" / f"{name}.json").read_text())
+    return json.loads((CONTRACTS / "examples" / f"{name}.json").read_text())
 
 
 def validate(name, data):
@@ -35,7 +36,7 @@ def test_interval_and_episode():
     })
     episode = example("episode")
     validate("Episode", episode)
-    reference = json.loads((HERE.parent / "docs/experiments/python-baseline.json").read_text())
+    reference = json.loads((ROOT / "docs/experiments/python-baseline.json").read_text())
     alert = reference["episodes"]["fri-scan"]["first_port_scan"]
     assert episode["first_seen_us"] == round(alert["timestamp"] * 1_000_000)
     assert episode["port_count"] == alert["metadata"]["port_count"]
@@ -69,7 +70,7 @@ def test_agent_emits_v2_from_capture(tmp_path, kind):
     path = tmp_path / "capture.bin"  # Detect the format from bytes, not the extension.
     (wrpcapng if kind == "pcapng" else wrpcap)(str(path), frames)
     proc = subprocess.run(
-        [HERE.parent / "build/ml-nids-agent", "-sensor-id", "dev", "-run-id", "scan",
+        [ROOT / "build/ml-nids-agent", "-sensor-id", "dev", "-run-id", "scan",
          "-pcap", path, "-speed", "0"], env={"TZ": "UTC"},
         capture_output=True, timeout=10, check=True,
     )
@@ -105,8 +106,8 @@ def test_python_go_wire_roundtrip():
     assert method.input_type == pb.PredictBatchRequest.DESCRIPTOR
     assert method.output_type == pb.PredictBatchResponse.DESCRIPTOR
     result = subprocess.run(
-        ["go", "run", "-mod=readonly", "./contracts/interop"],
-        cwd=HERE.parent, input=request.SerializeToString(), capture_output=True, timeout=120,
+        ["go", "run", "-mod=readonly", "./tests/integration/interop"],
+        cwd=ROOT, input=request.SerializeToString(), capture_output=True, timeout=120,
     )
     assert result.returncode == 0, result.stderr.decode()
     reply = pb.PredictBatchResponse.FromString(result.stdout)

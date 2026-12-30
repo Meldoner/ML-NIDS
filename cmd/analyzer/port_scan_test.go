@@ -7,11 +7,11 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/Meldoner/ML-NIDS/contracts"
+	"github.com/Meldoner/ML-NIDS/internal/traffic"
 )
 
 func TestPythonFixtures(t *testing.T) {
-	f, err := os.Open("../tests/fixtures/port_scan.csv")
+	f, err := os.Open("../../tests/fixtures/port_scan.csv")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestPythonFixtures(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		i := contracts.Interval{FirstSeen: int64(math.Round(stamp * 1e6)), SrcIP: row[2], DstIP: row[3], DstPort: new(uint16(port))}
+		i := traffic.Interval{FirstSeen: int64(math.Round(stamp * 1e6)), SrcIP: row[2], DstIP: row[3], DstPort: new(uint16(port))}
 		got := s.observe(i)
 		if j%21 == 20 && got != 21 || j%21 != 20 && got != 0 {
 			t.Fatalf("%s row %d: %d", row[0], j, got)
@@ -52,7 +52,7 @@ func TestScanBoundaries(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var s scan
-			i := contracts.Interval{SrcIP: "192.0.2.1"}
+			i := traffic.Interval{SrcIP: "192.0.2.1"}
 			for port := 1; port <= 20; port++ {
 				i.DstPort = new(uint16(port))
 				if s.observe(i) != 0 || s.observe(i) != 0 {
@@ -82,7 +82,7 @@ func TestTwoTargets(t *testing.T) {
 	var original scan
 	byTarget := map[string]*scan{"192.0.2.2": {}, "192.0.2.3": {}}
 	for port := 1; port <= 21; port++ {
-		i := contracts.Interval{FirstSeen: int64(port), SrcIP: "192.0.2.1", DstIP: "192.0.2.2", DstPort: new(uint16(port))}
+		i := traffic.Interval{FirstSeen: int64(port), SrcIP: "192.0.2.1", DstIP: "192.0.2.2", DstPort: new(uint16(port))}
 		if port > 11 {
 			i.DstIP = "192.0.2.3"
 		}

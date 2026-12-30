@@ -1,4 +1,4 @@
-package contracts
+package traffic
 
 import (
 	"encoding/json"
@@ -11,11 +11,11 @@ import (
 )
 
 func TestModelInput(t *testing.T) {
-	data, err := os.ReadFile("examples/traffic-v2.json")
+	data, err := os.ReadFile("../../contracts/examples/traffic-v2.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var batch TrafficBatch
+	var batch Batch
 	if err := json.Unmarshal(data, &batch); err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestModelInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	var want nids.PredictBatchRequest
-	fixture, err := os.ReadFile("examples/predict.json")
+	fixture, err := os.ReadFile("../../contracts/examples/predict.json")
 	if err != nil {
 		t.Fatal(err)
 	}

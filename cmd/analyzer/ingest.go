@@ -1,18 +1,15 @@
 package main
 
 import (
-	"bytes"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/Meldoner/ML-NIDS/contracts"
+	"github.com/Meldoner/ML-NIDS/internal/traffic"
 )
 
 type runKey struct{ sensor, run string }
@@ -84,10 +81,10 @@ func (a *analyzer) cleanup(now time.Time) {
 
 // One critical section covers duplicate recognition, rule state and publication.
 // The first receipt is kept even after the client's connection closes.
-func (a *analyzer) accept(b contracts.TrafficBatch, received time.Time) (contracts.Receipt, int) {
+func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt, int) {
 	encoded, err := json.Marshal(b)
 	if err != nil {
-		return contracts.Receipt{}, http.StatusUnprocessableEntity
+		return traffic.Receipt{}, http.StatusUnprocessableEntity
 	}
 	digest := sha256.Sum256(encoded)
 	start := time.Now()
@@ -102,10 +99,10 @@ func (a *analyzer) accept(b contracts.TrafficBatch, received time.Time) (contrac
 	if prior, ok := a.seen[key]; ok {
 		if prior.digest != digest {
 			a.stats.Conflicts++
-			return contracts.Receipt{}, http.StatusConflict
+			return traffic.Receipt{}, http.StatusConflict
 		}
 		a.stats.Duplicates++
-		return contracts.Receipt{BatchID: b.BatchID, ReceivedAt: prior.at.UnixMicro(), Duplicate: true}, http.StatusAccepted
+		return traffic.Receipt{BatchID: b.BatchID, ReceivedAt: prior.at.UnixMicro(), Duplicate: true}, http.StatusAccepted
 	}
 	state := a.runs[key.runKey]
 	if state == nil {
@@ -113,10 +110,10 @@ func (a *analyzer) accept(b contracts.TrafficBatch, received time.Time) (contrac
 	}
 	first := b.Intervals[0].FirstSeen
 	if first < state.watermark {
-		return contracts.Receipt{}, http.StatusUnprocessableEntity
+		return traffic.Receipt{}, http.StatusUnprocessableEntity
 	}
 	if len(a.seen) >= 65536 || (a.runs[key.runKey] == nil && len(a.runs) >= 32) {
-		return contracts.Receipt{}, http.StatusServiceUnavailable
+		return traffic.Receipt{}, http.StatusServiceUnavailable
 	}
 	// Reject overload before applying any part of the batch.
 	remaining := state.active
@@ -124,7 +121,7 @@ func (a *analyzer) accept(b contracts.TrafficBatch, received time.Time) (contrac
 		remaining = remaining[1:]
 	}
 	if len(remaining)+len(b.Intervals) > 250000 {
-		return contracts.Receipt{}, http.StatusServiceUnavailable
+		return traffic.Receipt{}, http.StatusServiceUnavailable
 	}
 	a.runs[key.runKey] = state
 	state.updated = received
@@ -142,73 +139,5 @@ func (a *analyzer) accept(b contracts.TrafficBatch, received time.Time) (contrac
 	}
 	a.seen[key] = receipt{digest, received}
 	a.stats.Batches++
-	return contracts.Receipt{BatchID: b.BatchID, ReceivedAt: received.UnixMicro()}, http.StatusAccepted
-}
-
-func respond(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func (a *analyzer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method == "GET" && r.URL.Path == "/health" {
-		respond(w, 200, map[string]any{"status": "ok", "influx_enabled": false})
-		return
-	}
-	if a.key == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-API-Key")), []byte(a.key)) != 1 {
-		http.Error(w, "invalid agent key", 401)
-		return
-	}
-	if r.Method == "GET" && r.URL.Path == "/api/v2/stats" {
-		a.mu.Lock()
-		stats := a.stats
-		a.mu.Unlock()
-		respond(w, 200, struct {
-			counters
-			Pending  int64 `json:"pending"`
-			Rejected int64 `json:"rejected_batches"`
-		}{stats, a.pending.Load(), a.rejected.Load()})
-		return
-	}
-	if r.Method != "POST" || r.URL.Path != "/api/v2/traffic" {
-		http.NotFound(w, r)
-		return
-	}
-	received := time.Now()
-	reject := func(status int) {
-		a.rejected.Add(1)
-		http.Error(w, http.StatusText(status), status)
-	}
-	// Bound simultaneous bodies before allocating up to 4 MiB per request.
-	select {
-	case a.slots <- struct{}{}:
-		defer func() { <-a.slots }()
-	default:
-		reject(http.StatusServiceUnavailable)
-		return
-	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
-	if err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			reject(413)
-		} else {
-			reject(400)
-		}
-		return
-	}
-	var batch contracts.TrafficBatch
-	d := json.NewDecoder(bytes.NewReader(data))
-	d.DisallowUnknownFields()
-	if d.Decode(&batch) != nil || d.Decode(new(any)) != io.EOF || batch.Validate() != nil {
-		reject(422)
-		return
-	}
-	receipt, status := a.accept(batch, received)
-	if status != 202 {
-		reject(status)
-		return
-	}
-	respond(w, 202, receipt)
+	return traffic.Receipt{BatchID: b.BatchID, ReceivedAt: received.UnixMicro()}, http.StatusAccepted
 }

@@ -1,6 +1,6 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-В `main` разрабатывается дипломная версия. [Агент на Go](agent-go/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](analyzer-go/main.go) принимает сводки по HTTP v2, распознаёт повторную доставку и записывает события `port_scan` в NDJSON. Пока перенесено одно из девяти правил. Модели ML и обновление веб-панели в реальном времени ещё в разработке.
+В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2, распознаёт повторную доставку и записывает события `port_scan` в NDJSON. Пока перенесено одно из девяти правил. Модели ML и обновление веб-панели в реальном времени ещё в разработке.
 
 **Курсовая работа на Python** сохранена в ветке [`coursework-python`](https://github.com/Meldoner/ML-NIDS/tree/coursework-python) на коммите `924fe51`. В ней находятся агент Scapy, анализатор FastAPI, девять правил, Docker Compose с InfluxDB и Grafana и [инструкция запуска](https://github.com/Meldoner/ML-NIDS/blob/coursework-python/USAGE.md). [Как повторить сравнение](docs/experiments/README.md).
 
@@ -26,6 +26,13 @@ python -m scripts.verify_analyzer
 ```
 
 Последняя команда запускает анализатор с временным ключом на `127.0.0.1` и дважды передаёт одинаковые сводки. Ожидается одна тревога и 53 распознанных повтора. [Методика, ручной запуск и ограничения](docs/experiments/go-scan.md).
+
+## Где искать код
+
+- [Агент](cmd/agent/main.go) и [анализатор](cmd/analyzer/main.go) собираются как две программы из одного Go-модуля.
+- Пакет `internal/traffic` [проверяет сводки](internal/traffic/validation.go) и [рассчитывает признаки](internal/traffic/interval.go). [Контракты](docs/contracts.md) описывают обмен данными между компонентами.
+- [Веб-панель](web/src/main.tsx) показывает пример карточки.
+- [Модульные тесты Python](tests/unit/test_captures.py) проверяют подготовку данных. Команда `make check` также запускает тесты Go и [интеграционные тесты](tests/integration/test_contract.py).
 
 ## Документация
 

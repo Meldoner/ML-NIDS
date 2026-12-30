@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Meldoner/ML-NIDS/contracts"
+	"github.com/Meldoner/ML-NIDS/internal/traffic"
 )
 
-func example(t *testing.T, n int) contracts.TrafficBatch {
+func example(t *testing.T, n int) traffic.Batch {
 	t.Helper()
-	data, err := os.ReadFile("../contracts/examples/traffic-v2.json")
+	data, err := os.ReadFile("../../contracts/examples/traffic-v2.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var b contracts.TrafficBatch
+	var b traffic.Batch
 	if err := json.Unmarshal(data, &b); err != nil {
 		t.Fatal(err)
 	}
@@ -43,15 +43,15 @@ func post(a *analyzer, data []byte, key string) *httptest.ResponseRecorder {
 	return w
 }
 
-func sendBatch(t *testing.T, a *analyzer, b contracts.TrafficBatch, want int) contracts.Receipt {
+func sendBatch(t *testing.T, a *analyzer, b traffic.Batch, want int) traffic.Receipt {
 	t.Helper()
 	data, err := json.Marshal(b)
 	if err != nil {
 		t.Error(err)
-		return contracts.Receipt{}
+		return traffic.Receipt{}
 	}
 	w := post(a, data, "local")
-	var r contracts.Receipt
+	var r traffic.Receipt
 	if w.Code != want {
 		t.Errorf("status: %d, want %d", w.Code, want)
 	}
@@ -159,7 +159,7 @@ func TestRejectWholeMalformedBatch(t *testing.T) {
 	b.Version = 2
 	sendBatch(t, a, b, 422)
 	b = example(t, 1)
-	b.Intervals[0].Stats = contracts.Stats{}
+	b.Intervals[0].Stats = traffic.Stats{}
 	sendBatch(t, a, b, 422)
 	if len(a.runs) != 0 || len(a.seen) != 0 || a.stats.Intervals != 0 {
 		t.Fatal("partially applied batch")

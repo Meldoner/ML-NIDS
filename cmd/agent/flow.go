@@ -4,7 +4,7 @@ import (
 	"math"
 
 	nids "github.com/Meldoner/ML-NIDS/build/go/nids/v1"
-	"github.com/Meldoner/ML-NIDS/contracts"
+	"github.com/Meldoner/ML-NIDS/internal/traffic"
 )
 
 // Welford's online population variance. With no gaps, all IAT fields are zero.
@@ -88,11 +88,11 @@ func (f *flow) add(p packet) {
 	}
 }
 
-func (f *flow) interval(id string, start, end int64, partial bool) contracts.Interval {
-	out := contracts.Interval{
+func (f *flow) interval(id string, start, end int64, partial bool) traffic.Interval {
+	out := traffic.Interval{
 		ID: id, Start: start, End: end, FirstSeen: f.first, LastSeen: f.last, Partial: partial,
 		Protocol: f.protocol, SrcIP: f.src.String(), DstIP: f.dst.String(),
-		Stats: contracts.Stats{
+		Stats: traffic.Stats{
 			FinOnlyCount: &f.finOnly,
 			FlowFeatures: &nids.FlowFeatures{
 				PacketCount: &f.payload.count, PayloadBytes: &f.bytes,
