@@ -1,5 +1,6 @@
 **
 !agent/*.py
+!agent-go/*.go
 !agent/requirements.txt
 !agent/ids-agent.service
 !.github/workflows/check.yml

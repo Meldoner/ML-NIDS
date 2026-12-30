@@ -1,0 +1,29 @@
+@startuml
+title ML-NIDS · обработка трафика в Go-агенте
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam activityBackgroundColor #EAF4F4
+skinparam activityBorderColor #286662
+skinparam arrowColor #304B58
+
+start
+if (Источник?) then (Файл)
+  :PCAP / PCAPNG\nМетки времени из записи;
+  :Паузы по скорости воспроизведения;
+else (Интерфейс)
+  :Ethernet в Linux\nМетки времени захвата;
+  :Проверка потерь и таймер простоя;
+endif
+:Разбор Ethernet, VLAN и IPv4;
+:Размер полезной нагрузки,\nнаправление и флаги каждого пакета;
+:Закрытие окна по времени наблюдения\nи сортировка при перестановке пакетов;
+:Сводка по каждому потоку\nза непустой интервал;
+note right
+  Неполные данные помечаются
+  partial = true. Вход для ML
+  по ним не формируется.
+end note
+:Объединение готовых сводок в порции\nпо периоду или лимиту размера;
+:JSON v2 в стандартный вывод\nСчётчики в поток диагностики;
+stop
+@enduml

@@ -70,7 +70,7 @@
 | --- | --- | --- |
 | Агент | `BACKEND_URL`, `BACKEND_API_KEY`, `SNIFF_INTERFACE` | В MVP задают полный URL приёма, ключ агента и интерфейс |
 | Агент | `BATCH_INTERVAL`, `BATCH_MAX_SIZE` | В MVP период отправки в секундах и предел числа записей в порции. Текущие 1,5 с не годятся для цели в 1 с |
-| Go-агент | `SENSOR_ID`, `PCAP_FILE`, `SNIFF_INTERFACE`, `FLOW_WINDOW_MS`, `BATCH_INTERVAL`, `BATCH_MAX_SIZE` | Проект для этапа 3. Окна по 100 мс, период выдачи 0,1 с, до 500 сводок в порции |
+| Go-агент | `SENSOR_ID`, `PCAP_FILE`, `SNIFF_INTERFACE`, `FLOW_WINDOW_MS`, `BATCH_INTERVAL`, `BATCH_MAX_SIZE` | [Реализовано на этапе 3](./experiments/go-agent.md). Окна по 100 мс, период выдачи 0,1 с, до 500 сводок в порции |
 | Анализатор | `API_KEY`, `INFLUXDB_URL`, `INFLUXDB_ORG`, `INFLUXDB_BUCKET`, `INFLUXDB_TOKEN` | Уже используются в MVP. Ключ приёма соответствует `BACKEND_API_KEY` |
 | Go-анализатор | `DATABASE_URL`, `ML_GRPC_ADDR`, `ML_TIMEOUT_MS` | Этапы 7 и 14. Подключение PostgreSQL, адрес сервиса ML и предельное время вызова в мс |
 
@@ -82,4 +82,4 @@
 2. [Тест Go](../contracts/interval_test.go) сверяет расчёт с примером и проверяет границы. [Тест Python](../contracts/test_contract.py) проверяет настоящий обработчик v1 без БД, схемы JSON и обмен двоичными сообщениями с [программой Go](../contracts/interop/main.go) через стандартные потоки процесса.
 3. Собираются TypeScript и React, проверяются локальные ссылки Markdown и компилируются диаграммы PlantUML. [GitHub Actions](../.github/workflows/check.yml) запускает ту же команду при отправке изменений и создании pull request.
 
-Результаты находятся в `build/go`, `build/python`, `build/diagrams` и `build/web`. После изменения диаграммы перенести проверенный `build/diagrams/contracts.svg` в `docs/diagrams/`. Для просмотра страницы запустить `python3 -m http.server 8001 --bind 127.0.0.1 --directory build/web` и открыть [контрольную карточку](http://127.0.0.1:8001/).
+Исполняемый файл Linux — `build/ml-nids-agent`. Остальные результаты находятся в `build/go`, `build/python`, `build/diagrams` и `build/web`. После изменения диаграммы перенести проверенный `build/diagrams/contracts.svg` в `docs/diagrams/`. Для просмотра страницы запустить `python3 -m http.server 8001 --bind 127.0.0.1 --directory build/web` и открыть [контрольную карточку](http://127.0.0.1:8001/).

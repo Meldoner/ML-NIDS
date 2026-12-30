@@ -75,6 +75,47 @@ def test_interval_and_episode():
         assert episode[field] == alert[field]
 
 
+@pytest.mark.parametrize("kind", ["pcap", "pcapng"])
+def test_agent_emits_v2_from_capture(tmp_path, kind):
+    from decimal import Decimal
+    from scapy.all import Dot1Q, Ether, ICMP, IP, IPv6, TCP, UDP, wrpcap, wrpcapng
+
+    fixture = example("traffic-v2")["intervals"][0]
+    start = fixture["start_us"]
+    link = Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02")
+    ip = IP(src=fixture["src_ip"], dst=fixture["dst_ip"])
+    frames = []
+    for offset, flags in [(0, None), (10_000, "A"), (60_000, "PA"), (30_000, "A"), (100_000, None)]:
+        if flags is None:
+            frame = link / IPv6(src="::1", dst="::1")
+        else:
+            tcp = TCP(sport=fixture["src_port"], dport=fixture["dst_port"], flags=flags)
+            frame = link / Dot1Q(vlan=3) / ip / tcp / (b"x" * 100)
+        frame.time = Decimal(start + offset) / 1_000_000
+        frames.append(frame)
+    for protocol in (ICMP(), UDP(sport=53, dport=12345)):
+        frame = link / ip / protocol / b"abc"
+        frame.time = Decimal(start + 105_000) / 1_000_000
+        frames.append(frame)
+    path = tmp_path / "capture.bin"  # Detect the format from bytes, not the extension.
+    (wrpcapng if kind == "pcapng" else wrpcap)(str(path), frames)
+    proc = subprocess.run(
+        [HERE.parent / "build/ml-nids-agent", "-sensor-id", "dev", "-run-id", "scan",
+         "-pcap", path, "-speed", "0"], env={"TZ": "UTC"},
+        capture_output=True, timeout=10, check=True,
+    )
+    first, last = map(json.loads, proc.stdout.splitlines())
+    for batch in (first, last):
+        validate("TrafficBatch", batch)
+    assert first["intervals"] == [dict(fixture, interval_id="1")]
+    assert [first["batch_id"], last["batch_id"]] == ["1", "2"]
+    icmp, udp = last["intervals"]
+    assert icmp["protocol"] == "ICMP" and "src_port" not in icmp
+    assert udp["protocol"] == "UDP" and udp["src_port"] == 53
+    assert all(i["partial"] and i["stats"]["payload_bytes"] == 3 for i in (icmp, udp))
+    assert json.loads(proc.stderr)["non_ipv4"] == 2
+
+
 @pytest.mark.parametrize("bad", [
     {"src_ip": "not-an-address"}, {"dst_port": 65536}, {"partial": None}, {"protocol": "ICMP"},
 ])

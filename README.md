@@ -1,6 +1,6 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-Курсовая версия на Python использует девять правил и InfluxDB. Для дипломной версии подготовлены контракты Go и Python и контрольная карточка из файла.
+Курсовая версия на Python использует девять правил и InfluxDB. Go-агент читает PCAP и PCAPNG и выдаёт сводки v2.
 
 ## Возможности курсовой версии
 
@@ -16,6 +16,7 @@
 - [Архитектурные решения](docs/architecture-plan.md) и [сравнение с курсовой](docs/coursework-comparison.md)
 - [Этап 1. Воспроизведение результатов Python на CIC-IDS2017](docs/experiments/README.md)
 - [Этап 2. Словарь 22 признаков, совместимость Go и Python и пример карточки](docs/contracts.md)
+- [Этап 3. Go-агент и проверка на пяти фрагментах трафика](docs/experiments/go-agent.md)
 - Подробная инструкция запуска и тестирования: [USAGE.md](USAGE.md)
 - Архитектура по arc42: [docs/architecture-arc42.md](docs/architecture-arc42.md)
 - Диаграмма: [docs/diagram.puml](docs/diagram.puml)
@@ -23,6 +24,7 @@
 ## Компоненты
 
 - `agent/`: Scapy sniffer, агрегирует пакеты в короткие flow-записи и отправляет батчи.
+- `agent-go/` читает Ethernet из PCAP, PCAPNG или с интерфейса Linux и выдаёт интервалы v2 в формате NDJSON.
 - `analyzer/`: FastAPI приложение с RuleEngine и записью в InfluxDB.
 - `docker-compose.yml`: InfluxDB и Grafana для хранения и визуализации.
 
@@ -37,6 +39,12 @@
 В корне проекта выполните `make check`. Нужны Make и Docker с BuildKit. Команда генерирует код по Protobuf, проверяет совместимость с Python MVP, запускает тесты Go и Python, собирает веб-страницу и проверяет документацию. Доступ к интерфейсу захвата и база данных не нужны.
 
 После сборки выполните `python3 -m http.server 8001 --bind 127.0.0.1 --directory build/web` и откройте [пример карточки](http://127.0.0.1:8001/). Страница читает результат контрольного прогона из файла. Живые обновления появятся на этапе 5.
+
+Для локальной обработки [записи первого этапа](docs/experiments/README.md) выполните следующую команду. Файл остаётся на компьютере, в сеть пакеты не отправляются.
+
+```bash
+build/ml-nids-agent -sensor-id dev -pcap data/baseline/fri-scan.pcapng -speed 10 > build/fri-scan.ndjson
+```
 
 ## Запуск курсовой версии
 
