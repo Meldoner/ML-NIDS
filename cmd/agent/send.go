@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"sync/atomic"
 	"time"
 
 	"github.com/Meldoner/ML-NIDS/internal/traffic"
@@ -20,6 +21,7 @@ import (
 type sender struct {
 	client       http.Client
 	address, key string
+	retries      atomic.Int64
 }
 
 func localSender(address, key string) (*sender, error) {
@@ -35,36 +37,53 @@ func localSender(address, key string) (*sender, error) {
 		return nil, errors.New("use a loopback IP and set BACKEND_API_KEY")
 	}
 	client := http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return &sender{client, address, key}, nil
+	return &sender{client: client, address: address, key: key}, nil
 }
 
-func (s *sender) send(b *traffic.Batch) error {
+// A timeout may happen after acceptance. Retry the exact bytes with the same ID.
+func (s *sender) send(ctx context.Context, b *traffic.Batch) error {
 	data, err := json.Marshal(b)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest(http.MethodPost, s.address, bytes.NewReader(data))
+	for attempt := 0; ; attempt++ {
+		retry, err := s.attempt(ctx, b.BatchID, data)
+		if !retry || attempt == 2 {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After((100 * time.Millisecond) << attempt):
+			s.retries.Add(1)
+		}
+	}
+}
+
+func (s *sender) attempt(ctx context.Context, id string, data []byte) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.address, bytes.NewReader(data))
 	if err != nil {
-		return err
+		return false, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-API-Key", s.key)
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return err
+		return true, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusAccepted {
-		return fmt.Errorf("batch %s: %s", b.BatchID, resp.Status)
+	code := resp.StatusCode
+	if code != http.StatusAccepted {
+		return code == 408 || code == 429 || code >= 500, fmt.Errorf("batch %s: %s", id, resp.Status)
 	}
 	var receipt traffic.Receipt
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&receipt); err != nil {
-		return err
+		return true, err
 	}
-	if receipt.BatchID != b.BatchID || receipt.ReceivedAt <= 0 {
-		return errors.New("invalid batch receipt")
+	if receipt.BatchID != id || receipt.ReceivedAt <= 0 {
+		return false, errors.New("invalid batch receipt")
 	}
-	return nil
+	return false, nil
 }
 
 // Status reports are best effort. A failed heartbeat must not stop detection.

@@ -39,20 +39,23 @@ type counters struct {
 }
 
 type analyzer struct {
-	key      string
-	output   *json.Encoder
-	save     func([]episode) error
-	storage  *storage
-	sensors  map[string]sensorState
-	unsaved  []episode
-	mu       sync.Mutex
-	runs     map[runKey]*run
-	seen     map[batchKey]receipt
-	sweep    time.Time
-	stats    counters
-	rejected atomic.Int64
-	pending  atomic.Int64
-	slots    chan struct{}
+	key          string
+	metricsToken string
+	processing   time.Duration
+	waiting      time.Duration
+	output       *json.Encoder
+	save         func([]episode) error
+	storage      *storage
+	sensors      map[string]sensorState
+	unsaved      []episode
+	mu           sync.Mutex
+	runs         map[runKey]*run
+	seen         map[batchKey]receipt
+	sweep        time.Time
+	stats        counters
+	rejected     atomic.Int64
+	pending      atomic.Int64
+	slots        chan struct{}
 }
 
 const retention = 10 * time.Minute
@@ -111,7 +114,8 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 	defer a.mu.Unlock()
 	a.pending.Add(-1)
 	a.stats.PeakPending = max(a.stats.PeakPending, waiting)
-	a.stats.MaxWait = max(a.stats.MaxWait, time.Since(start).Microseconds())
+	wait := time.Since(start)
+	a.stats.MaxWait = max(a.stats.MaxWait, wait.Microseconds())
 	if a.flush() != nil {
 		return traffic.Receipt{}, http.StatusServiceUnavailable
 	}
@@ -170,6 +174,8 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 	}
 	a.seen[key] = receipt{digest, received}
 	a.stats.Batches++
+	a.processing += time.Since(received)
+	a.waiting += wait
 	a.receivedTraffic(b, received)
 	if a.storage != nil {
 		a.storage.submitFlow(b, received)

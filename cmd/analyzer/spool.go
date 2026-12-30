@@ -255,7 +255,9 @@ type queueStatus struct {
 	Alerts  []episode `json:"alerts"`
 }
 
-func (q *spool) status() queueStatus {
+func (q *spool) status() queueStatus { return q.snapshot(true) }
+
+func (q *spool) snapshot(preview bool) queueStatus {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	s := queueStatus{Records: len(q.files), Bytes: q.used, Limit: q.limit, Blocked: q.blocked,
@@ -264,6 +266,9 @@ func (q *spool) status() queueStatus {
 	var fs syscall.Statfs_t
 	if syscall.Fstatfs(int(q.dir.Fd()), &fs) == nil && uint64(fs.Bavail)*uint64(fs.Bsize) < uint64(q.limit/5) {
 		s.Warning = true
+	}
+	if !preview {
+		return s
 	}
 	// Bound the preview independently of backlog size.
 	for i := len(q.files) - 1; i >= max(0, len(q.files)-pageSize) && len(s.Alerts) < pageSize; i-- {

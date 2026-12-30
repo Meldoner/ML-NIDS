@@ -56,6 +56,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	a := newAnalyzer(key, os.Stdout)
+	a.metricsToken = os.Getenv("METRICS_TOKEN")
+	if a.metricsToken == key {
+		log.Fatal("use a separate METRICS_TOKEN")
+	}
 	var handler http.Handler = a
 	if url != "" {
 		if os.Getenv("ANALYST_PASSWORD") != "" {

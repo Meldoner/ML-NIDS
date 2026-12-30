@@ -1,0 +1,43 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    network_mode: host
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.listen-address=127.0.0.1:${PROMETHEUS_PORT:-9090}
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    secrets: [metrics_token]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+  grafana:
+    image: grafana/grafana:13.4.1
+    network_mode: host
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: ${GRAFANA_PORT:-3000}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      PROMETHEUS_PORT: ${PROMETHEUS_PORT:-9090}
+    secrets: [grafana_password]
+    volumes:
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/var/lib/ml-nids/dashboards:ro
+      - grafana:/var/lib/grafana
+secrets:
+  metrics_token:
+    environment: METRICS_TOKEN
+  grafana_password:
+    environment: GRAFANA_PASSWORD
+volumes:
+  prometheus:
+  grafana:

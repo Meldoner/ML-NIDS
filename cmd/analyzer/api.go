@@ -19,6 +19,16 @@ func respond(w http.ResponseWriter, code int, v any) {
 }
 
 func (a *analyzer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == "GET" && r.URL.Path == "/metrics" {
+		if a.metricsToken == "" {
+			http.NotFound(w, r)
+		} else if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+a.metricsToken)) != 1 {
+			http.Error(w, "invalid metrics token", http.StatusUnauthorized)
+		} else {
+			a.metrics(w)
+		}
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/health" {
 		respond(w, 200, map[string]any{"status": "ok", "influx_enabled": false})
 		return

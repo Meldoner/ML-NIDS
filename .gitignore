@@ -220,6 +220,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 # ML-NIDS
+/deploy/systemd/agent.env
 /web/node_modules/
 /data/baseline/
 /data/spool/

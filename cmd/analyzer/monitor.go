@@ -82,10 +82,16 @@ type monitorStatus struct {
 	Sensors           []sensorState `json:"sensors"`
 }
 
-func (a *analyzer) status() monitorStatus {
+func (a *analyzer) status() monitorStatus { return a.snapshot(true) }
+
+func (a *analyzer) snapshot(preview bool) monitorStatus {
 	s := a.storage
-	m := monitorStatus{Queue: s.queue.status(), HistoryFailed: s.historyFailed.Load(), FlowFailed: s.flowFailed.Load(),
-		CleanupFailed: s.cleanupFailed.Load(), FlowUnconfirmed: s.unwritten.Load(), Rejected: a.rejected.Load(), Sensors: []sensorState{}}
+	m := monitorStatus{Rejected: a.rejected.Load(), Sensors: []sensorState{}}
+	if s != nil {
+		m.Queue = s.queue.snapshot(preview)
+		m.HistoryFailed, m.FlowFailed = s.historyFailed.Load(), s.flowFailed.Load()
+		m.FlowUnconfirmed, m.CleanupFailed = s.unwritten.Load(), s.cleanupFailed.Load()
+	}
 	a.mu.Lock()
 	m.UnconfirmedAlerts = len(a.unsaved)
 	for _, sensor := range a.sensors {

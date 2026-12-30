@@ -1,0 +1,24 @@
+{
+  "grafana": "13.4.1",
+  "prometheus": "3.17.0",
+  "stopped": true,
+  "lost": true,
+  "blocked_bytes": 4096,
+  "unconfirmed_alerts": 1,
+  "browser": "159.0.8154.112",
+  "panels": 13,
+  "recovered_episodes": 2,
+  "duplicates": 2,
+  "checked_utc": "2026-12-30T17:56:47+00:00",
+  "isolated_capture": {
+    "uid": 65534,
+    "capabilities": {
+      "CapEff": 8192,
+      "CapBnd": 8192
+    },
+    "packets": 2,
+    "kernel_drops": 0,
+    "interrupted": true
+  },
+  "postgresql": "17.12"
+}

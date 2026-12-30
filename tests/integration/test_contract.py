@@ -231,3 +231,27 @@ def test_workspace_snapshots_and_independent_scores():
         validate("LiveEpisode", dict(event, assessments=dict(isolation_forest=assessment, lightgbm=assessment)))
     with pytest.raises(ValidationError):
         validate("LiveEpisode", dict(event, assessments={"lightgbm": {"triggered": True}}))
+
+
+def test_agent_delivery_counters():
+    report = dict(sensor_id="edge", run_id="sample", state="live", packets=25, drops=3, kernel_drops=2,
+                  queue_depth=16, queue_limit=16, queue_dropped_intervals=4, retries=2, unconfirmed_intervals=5)
+    validate("Heartbeat", report)
+    validate("SensorState", dict(report, state="lost", last_seen_us=123456))
+    for key in ["retries", "queue_depth", "queue_limit", "kernel_drops", "queue_dropped_intervals"]:
+        with pytest.raises(ValidationError):
+            validate("Heartbeat", dict(report, **{key: -1}))
+
+
+def test_prometheus_and_grafana_configuration():
+    assert API["paths"]["/metrics"]["get"]["security"] == [{"MetricsToken": []}]
+    folder = ROOT / "deploy/monitoring"
+    scrape, = yaml.safe_load((folder / "prometheus.yml").read_text())["scrape_configs"]
+    assert scrape["authorization"]["credentials_file"] == "/run/secrets/metrics_token"
+    data, = yaml.safe_load((folder / "provisioning/datasources/prometheus.yaml").read_text())["datasources"]
+    board = json.loads((folder / "dashboards/health.json").read_text())
+    assert data["type"] == "prometheus"
+    assert board["panels"] and len({p["id"] for p in board["panels"]}) == len(board["panels"])
+    for panel in board["panels"]:
+        for target in panel["targets"]:
+            assert target["datasource"]["uid"] == data["uid"] and target["expr"]

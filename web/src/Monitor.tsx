@@ -8,7 +8,8 @@ const states = {
 };
 
 export type MonitorStatus = {
-  sensors: {sensor_id: string; state: keyof typeof states; packets: number; drops: number; unconfirmed_intervals: number}[];
+  sensors: {sensor_id: string; state: keyof typeof states; packets: number; drops: number; unconfirmed_intervals: number;
+    queue_depth: number; queue_limit: number; queue_dropped_intervals: number; retries: number}[];
   queue: {records: number; bytes: number; limit: number; warning: boolean; blocked: boolean; alerts: Episode[]};
   history_failed: boolean; cleanup_failed: boolean; flow_failed: boolean;
   flow_unconfirmed: number; unconfirmed_alerts: number; rejected_batches: number;
@@ -24,7 +25,10 @@ export function Monitor({status: s, offline}: {status: MonitorStatus | null; off
       <strong>{sensor.sensor_id}</strong> · {states[sensor.state]}
       {sensor.state !== "data" && <> · пакетов {sensor.packets}</>}
       {sensor.drops > 0 && <> · пропущено при захвате {sensor.drops}</>}
+      {sensor.queue_depth > 0 && <> · очередь агента {sensor.queue_depth}/{sensor.queue_limit}</>}
+      {sensor.retries > 0 && <> · повторов отправки {sensor.retries}</>}
       {sensor.unconfirmed_intervals > 0 && <> · сводок без подтверждения {sensor.unconfirmed_intervals}</>}
+      {sensor.queue_dropped_intervals > 0 && <> · из них из-за переполнения очереди агента {sensor.queue_dropped_intervals}</>}
     </p>)}
     {(offline || s.history_failed) && <p className="notice">История недоступна. Показываем доступные карточки и последние тревоги с диска.</p>}
     {q.records > 0 && <p className={q.warning ? "notice" : ""}>Отложенная запись · в очереди {q.records} · занято {Math.ceil(100*q.bytes/q.limit)}%</p>}

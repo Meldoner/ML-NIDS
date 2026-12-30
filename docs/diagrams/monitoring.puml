@@ -1,0 +1,32 @@
+@startuml
+title ML-NIDS · наблюдение за одним сегментом
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam componentStyle rectangle
+skinparam wrapWidth 250
+rectangle "Зеркальный порт\nпроверка на площадке" as Mirror
+node "Linux · локальный пилот" {
+    component "Go-агент\nsystemd · CAP_NET_RAW" as Agent
+    component "Go-анализатор\n127.0.0.1:8081" as Analyzer
+    queue "Диск · очередь результатов" as Queue
+    database "PostgreSQL" as SQL
+    component "Prometheus\n127.0.0.1:9090" as Prom
+    component "Grafana\n127.0.0.1:3000" as Grafana
+}
+actor "Инженер" as Ops
+actor "Аналитик" as Analyst
+Mirror --> Agent : копия Ethernet
+Agent --> Analyzer : POST traffic · очередь 16 порций\nPOST heartbeat · раз в секунду
+Analyzer --> Queue : тревоги и решения
+Queue --> SQL : один обработчик
+Analyzer --> SQL : сводки · канал 16 порций
+Prom --> Analyzer : GET /metrics · отдельный токен\nраз в 2 секунды
+Grafana --> Prom : запросы PromQL
+Ops --> Grafana : состояние системы
+Analyst --> Analyzer : личный сеанс\nGET status и поток карточек
+note right of Prom
+  Имя сенсора и числовые показатели.
+  Содержимое карточек и решений
+  в метрики не включается.
+end note
+@enduml

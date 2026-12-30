@@ -12,6 +12,18 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
+  /metrics:
+    get:
+      description: Technical Prometheus metrics only. Optional, independent of PostgreSQL mode.
+      security: [{ MetricsToken: [] }]
+      responses:
+        '200':
+          description: Prometheus text 0.0.4 with process and sensor counters
+          content:
+            text/plain:
+              schema: { type: string }
+        '401': { description: Invalid or absent metrics token }
+        '404': { description: Metrics disabled }
   /api/v2/traffic:
     post:
       description: Submit intervals in nondecreasing first_seen_us order within each sensor and run. A retry preserves the batch contents and identifiers.
@@ -287,6 +299,9 @@ paths:
         '401': { description: Sign in required }
 components:
   securitySchemes:
+    MetricsToken:
+      type: http
+      scheme: bearer
     AnalystSession:
       type: apiKey
       in: cookie
@@ -384,6 +399,11 @@ components:
         packets: { $ref: '#/components/schemas/Counter' }
         drops: { $ref: '#/components/schemas/Counter' }
         unconfirmed_intervals: { $ref: '#/components/schemas/Counter' }
+        kernel_drops: { $ref: '#/components/schemas/Counter' }
+        queue_depth: { $ref: '#/components/schemas/Counter' }
+        queue_limit: { $ref: '#/components/schemas/Counter' }
+        queue_dropped_intervals: { $ref: '#/components/schemas/Counter' }
+        retries: { $ref: '#/components/schemas/Counter' }
     SensorState:
       type: object
       required: [sensor_id, run_id, state, packets, drops, unconfirmed_intervals, last_seen_us]
@@ -394,6 +414,11 @@ components:
         packets: { $ref: '#/components/schemas/Counter' }
         drops: { $ref: '#/components/schemas/Counter' }
         unconfirmed_intervals: { $ref: '#/components/schemas/Counter' }
+        kernel_drops: { $ref: '#/components/schemas/Counter' }
+        queue_depth: { $ref: '#/components/schemas/Counter' }
+        queue_limit: { $ref: '#/components/schemas/Counter' }
+        queue_dropped_intervals: { $ref: '#/components/schemas/Counter' }
+        retries: { $ref: '#/components/schemas/Counter' }
         last_seen_us: { $ref: '#/components/schemas/TimeUs' }
         last_traffic_us: { $ref: '#/components/schemas/TimeUs' }
     MonitorStatus:

@@ -196,6 +196,9 @@ func TestMonitorAccess(t *testing.T) {
 		{"heartbeat", "{}", "local", 422},
 		{"heartbeat", `{"sensor_id":"s","run_id":"r","state":"lost"}`, "local", 422},
 		{"heartbeat", `{"sensor_id":"s","run_id":"r","state":"live","drops":-1}`, "local", 422},
+		{"heartbeat", `{"sensor_id":"s","run_id":"r","state":"live","queue_depth":2,"queue_limit":1}`, "local", 422},
+		{"heartbeat", `{"sensor_id":"s","run_id":"r","state":"live","kernel_drops":1}`, "local", 422},
+		{"heartbeat", `{"sensor_id":"s","run_id":"r","state":"live","queue_dropped_intervals":2,"unconfirmed_intervals":1}`, "local", 422},
 		{"heartbeat", `{"sensor_id":"s","run_id":"r","state":"live","drops":3}`, "local", 204},
 	} {
 		method := "POST"

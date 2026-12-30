@@ -7,6 +7,11 @@
 !migrations/*.sql
 !contracts/**
 !docs/**
+!deploy/monitoring/**/*.yaml
+!deploy/monitoring/**/*.json
+!deploy/monitoring/prometheus.yml
+!deploy/systemd/*.service
+!deploy/systemd/*.example
 !scripts/*.py
 !tests/**
 !tools/requirements.lock

@@ -25,6 +25,7 @@ type storage struct {
 	flows                                    *sql.DB
 	in                                       chan flowWrite
 	unwritten                                atomic.Int64
+	historyErrors, flowErrors, flowOverflow  atomic.Int64
 	historyFailed, flowFailed, cleanupFailed atomic.Bool
 	workers                                  sync.WaitGroup
 	cancelFlows                              context.CancelFunc
@@ -38,6 +39,7 @@ func (s *storage) submitFlow(b traffic.Batch, received time.Time) {
 	select {
 	case s.in <- flowWrite{b, received}:
 	default:
+		s.flowOverflow.Add(int64(len(b.Intervals)))
 		s.unwritten.Add(int64(len(b.Intervals)))
 	}
 }
@@ -65,6 +67,7 @@ func (s *storage) start(ctx context.Context) {
 			err := s.writeFlow(deadline, flow)
 			cancel()
 			if err != nil {
+				s.flowErrors.Add(1)
 				s.unwritten.Add(int64(len(flow.batch.Intervals)))
 				if !s.flowFailed.Swap(true) {
 					log.Print("flow storage unavailable; counting unconfirmed intervals")
@@ -86,6 +89,7 @@ func (s *storage) recover(ctx context.Context) {
 			return s.history.apply(deadline, r)
 		})
 		if err != nil {
+			s.historyErrors.Add(1)
 			if !s.historyFailed.Swap(true) {
 				log.Print("history write failed; retaining queued results")
 			}

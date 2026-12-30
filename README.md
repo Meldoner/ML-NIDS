@@ -26,6 +26,12 @@ python -m scripts.captures --fetch
 make check-dashboard check-storage check-access check-workspace
 ```
 
+## Мониторинг и живой захват
+
+[Служба Linux и запуск Grafana](docs/experiments/monitoring.md). Инженер видит состояние сенсоров, потери, нагрузку, время обработки порций и ошибки записи. Отдельный профиль Compose запускает Prometheus и Grafana на локальном узле. Для доступа к метрикам задайте анализатору отдельный `METRICS_TOKEN`.
+
+Для проверки на Linux с Compose, systemd-analyze, Chrome и зависимостями Python из раздела выше выполните `make check-monitoring`. Сценарий использует изолированный loopback и временные сервисы. [Снимок при отказе записи](docs/experiments/monitoring.png) и [результаты проверки](docs/experiments/monitoring.json).
+
 ## Проверка на записи трафика
 
 После сборки выполните команды в виртуальном окружении Python 3.12. Флаг `--fetch` загружает недостающие фрагменты выборки разработки CIC-IDS2017. Последующие проверки используют локальный кэш.

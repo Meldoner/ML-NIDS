@@ -25,8 +25,8 @@ def connections(container, enabled):
                    stdout=subprocess.DEVNULL, check=True, timeout=15)
 
 
-def wait(check):
-    end = time.monotonic() + 15
+def wait(check, timeout=15):
+    end = time.monotonic() + timeout
     while time.monotonic() < end:
         if check():
             return

@@ -36,3 +36,7 @@ check-access: check
 .PHONY: check-workspace
 check-workspace: check
 	python -m scripts.verify_workspace
+
+.PHONY: check-monitoring
+check-monitoring: check
+	python -m scripts.verify_monitoring

@@ -61,7 +61,7 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 		return c, errors.New("trace-at-us requires a file and a positive timestamp")
 	}
 	for _, id := range []string{c.sensor, c.run} {
-		if strings.TrimSpace(id) == "" || !utf8.ValidString(id) || utf8.RuneCountInString(id) > 128 {
+		if strings.TrimSpace(id) == "" || strings.ContainsRune(id, 0) || !utf8.ValidString(id) || utf8.RuneCountInString(id) > 128 {
 			return c, errors.New("sensor-id and run-id must each contain 1 to 128 characters")
 		}
 	}
@@ -75,58 +75,91 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 	return c, nil
 }
 
-func run(ctx context.Context, c config, out, summary io.Writer) (err error) {
+func run(ctx context.Context, c config, out, summary io.Writer) error {
 	s := newStream(c, out)
+	var client *sender
+	var queue *delivery
 	if c.post {
-		client, configErr := localSender(os.Getenv("BACKEND_URL"), os.Getenv("BACKEND_API_KEY"))
-		if configErr != nil {
-			return configErr
+		var err error
+		client, err = localSender(os.Getenv("BACKEND_URL"), os.Getenv("BACKEND_API_KEY"))
+		if err != nil {
+			return err
 		}
-		s.write = client.send
+		if c.file != "" {
+			s.write = func(b *traffic.Batch) error { return client.send(context.Background(), b) }
+		} else {
+			queue = startDelivery(client.send)
+			s.write = queue.enqueue
+		}
+	}
+	// A slow status receiver must not stall capture. Skip intervening ticks.
+	var pulses chan traffic.Heartbeat
+	var done chan struct{}
+	heartbeat := func(state string) traffic.Heartbeat {
+		r := &s.report
+		if queue != nil {
+			r.Delivery = queue.snapshot()
+		}
+		r.Retries = client.retries.Load()
+		return traffic.Heartbeat{SensorID: c.sensor, RunID: c.run, State: state, Packets: r.Packets,
+			Drops:       r.KernelDrops + r.Overflow + r.Late + r.Malformed + r.Fragments,
+			KernelDrops: r.KernelDrops, Delivery: r.Delivery}
+	}
+	if client != nil {
 		mode := "live"
 		if c.file != "" {
 			mode = "replay"
 		}
-		report := func(state string) {
-			r := s.report
-			var unconfirmed int64
-			if state == "failed" {
-				unconfirmed = int64(len(s.batch.Intervals))
+		pulses = make(chan traffic.Heartbeat, 1)
+		done = make(chan struct{})
+		go func() {
+			defer close(done)
+			for h := range pulses {
+				client.heartbeat(h)
 			}
-			client.heartbeat(traffic.Heartbeat{SensorID: c.sensor, RunID: c.run, State: state,
-				Packets: r.Packets, Drops: r.KernelDrops + r.Overflow + r.Late + r.Malformed + r.Fragments,
-				Unconfirmed: unconfirmed})
-		}
+		}()
 		var next time.Time
 		s.pulse = func(now time.Time) {
 			if !now.Before(next) {
-				report(mode)
+				select {
+				case pulses <- heartbeat(mode):
+				default:
+				}
 				next = now.Add(time.Second)
 			}
 		}
 		s.pulse(time.Now())
-		defer func() {
-			switch {
-			case err != nil:
-				report("failed")
-			case c.file != "" && !s.report.Interrupted:
-				report("finished")
-			default:
-				report("stopped")
-			}
-		}()
 	}
-	if c.file != "" {
-		f, e := os.Open(c.file)
-		if e != nil {
-			return e
+
+	err := captureSource(ctx, c, s)
+	if client != nil {
+		close(pulses)
+		if queue != nil {
+			queue.finish(3 * time.Second)
 		}
-		defer f.Close()
-		err = replay(ctx, f, c.speed, s)
-	} else {
-		err = live(ctx, c.iface, s)
+		<-done
+		state := "stopped"
+		if err != nil {
+			state = "failed"
+			s.report.Unconfirmed += int64(len(s.batch.Intervals))
+		} else if c.file != "" && !s.report.Interrupted {
+			state = "finished"
+		}
+		client.heartbeat(heartbeat(state))
 	}
 	return errors.Join(err, json.NewEncoder(summary).Encode(s.report))
+}
+
+func captureSource(ctx context.Context, c config, s *stream) error {
+	if c.file == "" {
+		return live(ctx, c.iface, s)
+	}
+	f, err := os.Open(c.file)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return replay(ctx, f, c.speed, s)
 }
 
 func main() {

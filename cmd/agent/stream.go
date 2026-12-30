@@ -19,6 +19,7 @@ const maxWindowPackets = 65536
 const maxTimeUS = 1<<53 - 1
 
 type report struct {
+	traffic.Delivery
 	Frames         int64 `json:"frames"`
 	NonIPv4        int64 `json:"non_ipv4"`
 	Malformed      int64 `json:"malformed"`

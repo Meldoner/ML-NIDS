@@ -1,0 +1,25 @@
+[Unit]
+Description=ML-NIDS mirror port sensor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+EnvironmentFile=/etc/ml-nids/agent.env
+ExecStart=/usr/local/bin/ml-nids-agent -post -interface ${SNIFF_INTERFACE} -sensor-id ${SENSOR_ID}
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=10s
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_PACKET AF_NETLINK
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target
