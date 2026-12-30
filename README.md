@@ -1,6 +1,6 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-Курсовая версия на Python использует девять правил и InfluxDB. Go-агент читает PCAP и PCAPNG и выдаёт сводки v2.
+В репозитории две реализации. Курсовая версия на Python использует девять правил и InfluxDB. Дипломная версия на Go уже читает PCAP и PCAPNG и обнаруживает возможное сканирование портов. Модели ML пока не подключены.
 
 ## Возможности курсовой версии
 
@@ -17,6 +17,7 @@
 - [Этап 1. Воспроизведение результатов Python на CIC-IDS2017](docs/experiments/README.md)
 - [Этап 2. Словарь 22 признаков, совместимость Go и Python и пример карточки](docs/contracts.md)
 - [Этап 3. Go-агент и проверка на пяти фрагментах трафика](docs/experiments/go-agent.md)
+- [Этап 4. Первый сигнал Go-анализатора и защита от дублей](docs/experiments/go-scan.md)
 - Подробная инструкция запуска и тестирования: [USAGE.md](USAGE.md)
 - Архитектура по arc42: [docs/architecture-arc42.md](docs/architecture-arc42.md)
 - Диаграмма: [docs/diagram.puml](docs/diagram.puml)
@@ -25,6 +26,7 @@
 
 - `agent/`: Scapy sniffer, агрегирует пакеты в короткие flow-записи и отправляет батчи.
 - `agent-go/` читает Ethernet из PCAP, PCAPNG или с интерфейса Linux и выдаёт интервалы v2 в формате NDJSON.
+- `analyzer-go/` принимает порции v2 на локальном HTTP API и выдаёт эпизоды `port_scan` в формате NDJSON.
 - `analyzer/`: FastAPI приложение с RuleEngine и записью в InfluxDB.
 - `docker-compose.yml`: InfluxDB и Grafana для хранения и визуализации.
 
@@ -45,6 +47,8 @@
 ```bash
 build/ml-nids-agent -sensor-id dev -pcap data/baseline/fri-scan.pcapng -speed 10 > build/fri-scan.ndjson
 ```
+
+Для проверки связки двух Go-процессов в том же окружении Python выполните `python -m scripts.verify_analyzer`. Скрипт запускает анализатор на локальном порту и дважды передаёт одинаковые сводки. Ожидается одна тревога и 53 распознанных повтора. [Методика и ограничения](docs/experiments/go-scan.md).
 
 ## Запуск курсовой версии
 

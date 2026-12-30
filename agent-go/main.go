@@ -20,6 +20,7 @@ import (
 
 type config struct {
 	file, iface, sensor, run string
+	post                     bool
 	windowMS, batchSize      int
 	batchSeconds, speed      float64
 }
@@ -31,6 +32,7 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 	flags.StringVar(&c.iface, "interface", getenv("SNIFF_INTERFACE"), "Linux Ethernet interface")
 	flags.StringVar(&c.sensor, "sensor-id", getenv("SENSOR_ID"), "sensor ID (required)")
 	flags.StringVar(&c.run, "run-id", rand.Text(), "unique run ID (random by default)")
+	flags.BoolVar(&c.post, "post", false, "send summaries to the local v2 analyzer instead of stdout")
 	flags.Float64Var(&c.speed, "speed", 1, "replay multiplier, 0 for no waits")
 	flags.IntVar(&c.windowMS, "window-ms", 100, "flow measurement window in milliseconds")
 	flags.Float64Var(&c.batchSeconds, "batch-interval", 0.1, "output interval in seconds")
@@ -68,6 +70,12 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 func run(ctx context.Context, c config, out, summary io.Writer) error {
 	s := newStream(c, out)
 	var err error
+	if c.post {
+		s.write, err = localSender(os.Getenv("BACKEND_URL"), os.Getenv("BACKEND_API_KEY"))
+		if err != nil {
+			return err
+		}
+	}
 	if c.file != "" {
 		f, e := os.Open(c.file)
 		if e != nil {

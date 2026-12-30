@@ -37,6 +37,20 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+func TestLocalDeliveryOnly(t *testing.T) {
+	for _, address := range []string{
+		"http://192.0.2.1:8081/api/v2/traffic", "http://127.0.0.1/api/v1/traffic",
+		"http://127.0.0.1@example.org/api/v2/traffic",
+	} {
+		if _, err := localSender(address, "test"); err == nil {
+			t.Errorf("accepted unexpected endpoint %s", address)
+		}
+	}
+	if _, err := localSender("", ""); err == nil {
+		t.Fatal("enabled delivery without a key")
+	}
+}
+
 func TestInterruptDuringReplayGap(t *testing.T) {
 	// A gap of 30 seconds must not delay cancellation or consume the next frame.
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)

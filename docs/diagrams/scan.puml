@@ -1,0 +1,28 @@
+@startuml
+title ML-NIDS · проверка порога и повторной доставки
+hide footbox
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam sequenceMessageAlign center
+participant "Go-агент" as A
+participant "HTTP v2" as H
+participant "Состояние прогона" as S
+participant "Журнал эпизодов" as L
+
+A -> H : Порция сводок
+H -> H : Ключ агента, размер и проверка полей
+H -> S : Сенсор, прогон, номер и хеш порции
+alt Новая порция по порядку
+    S -> S : Убрать наблюдения старше 5 с\nПосчитать разные порты по источнику
+    opt Больше 20 портов и прошла пауза между тревогами
+        S -> L : Одна запись port_scan\nс идентификатором эпизода
+    end
+    S --> H : Запомнить время первого приёма
+    H --> A : 202, duplicate = false
+else Та же порция
+    S --> H : Исходное время приёма
+    H --> A : 202, duplicate = true
+else Идентификатор совпал, содержимое изменилось
+    H --> A : 409, состояние без изменений
+end
+@enduml

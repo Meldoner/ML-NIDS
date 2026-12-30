@@ -147,3 +147,25 @@ def test_python_go_wire_roundtrip():
     assert reply.results[0].interval_id == request.intervals[0].interval_id
     assert reply.results[0].isolation_forest.HasField("score")
     assert not reply.results[0].lightgbm.HasField("score")
+
+
+def test_end_to_end_scan_and_duplicate_delivery(tmp_path):
+    from scapy.all import Ether, IP, TCP, wrpcap
+    from scripts.verify_analyzer import verify
+
+    frames = []
+    for port in range(1, 23):
+        frame = (Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02")
+                 / IP(src="192.0.2.1", dst="192.0.2.2") / TCP(sport=42000, dport=port))
+        frame.time = 10 + port / 100
+        frames.append(frame)
+    path = tmp_path / "example.pcap"
+    wrpcap(str(path), frames)
+    report = verify(path, speed=0)
+    event, = report["episodes"]
+    validate("Episode", event)
+    validate("AnalyzerStats", report["analyzer"])
+    assert event["first_seen_us"] == 10_210_000
+    assert event["dst_port"] == event["port_count"] == 21
+    assert report["analyzer"]["duplicates"] == report["analyzer"]["accepted_batches"] == 3
+    assert report["analyzer"]["intervals"] == 22

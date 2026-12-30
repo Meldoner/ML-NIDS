@@ -15,6 +15,7 @@ generate:
 verify: generate
 	go test -mod=readonly ./...
 	CGO_ENABLED=0 go build -mod=readonly -trimpath -o build/ml-nids-agent ./agent-go
+	CGO_ENABLED=0 go build -mod=readonly -trimpath -o build/ml-nids-analyzer ./analyzer-go
 	PYTHONPATH=build/python python -m pytest -q analyzer/tests tests contracts
 	python scripts/check_links.py
 	mkdir -p build/diagrams

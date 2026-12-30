@@ -1,0 +1,96 @@
+package main
+
+import (
+	"encoding/csv"
+	"math"
+	"os"
+	"strconv"
+	"testing"
+
+	"github.com/Meldoner/ML-NIDS/contracts"
+)
+
+func TestPythonFixtures(t *testing.T) {
+	f, err := os.Open("../tests/fixtures/port_scan.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	rows, err := csv.NewReader(f).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s scan
+	for j, row := range rows[1:] {
+		// Preserve the coursework's processing order for this rule-only test.
+		if j%21 == 0 {
+			s = scan{}
+		}
+		stamp, err := strconv.ParseFloat(row[1], 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		port, err := strconv.ParseUint(row[5], 10, 16)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := contracts.Interval{FirstSeen: int64(math.Round(stamp * 1e6)), SrcIP: row[2], DstIP: row[3], DstPort: new(uint16(port))}
+		got := s.observe(i)
+		if j%21 == 20 && got != 21 || j%21 != 20 && got != 0 {
+			t.Fatalf("%s row %d: %d", row[0], j, got)
+		}
+	}
+}
+
+func TestScanBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		gap  int64
+		want int
+	}{
+		{"at inclusive limit", windowUS, 21}, {"one microsecond outside", windowUS + 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s scan
+			i := contracts.Interval{SrcIP: "192.0.2.1"}
+			for port := 1; port <= 20; port++ {
+				i.DstPort = new(uint16(port))
+				if s.observe(i) != 0 || s.observe(i) != 0 {
+					t.Fatal("triggered at or below 20 ports")
+				}
+			}
+			i.FirstSeen = tc.gap
+			i.DstPort = new(uint16(21))
+			if n := s.observe(i); n != tc.want {
+				t.Fatalf("got %d, want %d", n, tc.want)
+			}
+			i.DstPort = new(uint16(22))
+			if s.observe(i) != 0 {
+				t.Fatal("repeated within cooldown")
+			}
+			i.FirstSeen += windowUS + 1
+			i.SrcIP = "192.0.2.2"
+			s.observe(i)
+			if len(s.bySource) != 1 || len(s.active) != 1 {
+				t.Fatal("state not expired")
+			}
+		})
+	}
+}
+
+func TestTwoTargets(t *testing.T) {
+	var original scan
+	byTarget := map[string]*scan{"192.0.2.2": {}, "192.0.2.3": {}}
+	for port := 1; port <= 21; port++ {
+		i := contracts.Interval{FirstSeen: int64(port), SrcIP: "192.0.2.1", DstIP: "192.0.2.2", DstPort: new(uint16(port))}
+		if port > 11 {
+			i.DstIP = "192.0.2.3"
+		}
+		if got := original.observe(i); (got == 21) != (port == 21) {
+			t.Fatalf("port %d: got %d", port, got)
+		}
+		if byTarget[i.DstIP].observe(i) != 0 {
+			t.Fatal("grouping by target should not trigger")
+		}
+	}
+}

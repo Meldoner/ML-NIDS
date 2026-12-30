@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: ML-NIDS
   version: 2.0.0
-  description: The Python MVP handles v1. The v2 endpoint is planned.
+  description: The Python MVP handles v1. The local Go analyzer handles v2.
 paths:
   /health:
     get:
@@ -49,7 +49,19 @@ paths:
               schema: { $ref: '#/components/schemas/Receipt' }
         '401': { description: Invalid or absent agent key }
         '409': { description: Batch ID reused with another payload }
+        '413': { description: Request exceeds 4 MiB }
         '422': { description: Invalid or out-of-order interval or unsupported feature version }
+        '503': { description: Capacity reached. No part of the batch accepted. }
+  /api/v2/stats:
+    get:
+      security: [{ AgentKey: [] }]
+      responses:
+        '200':
+          description: Local counters since process start. Wait times are in microseconds.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalyzerStats' }
+        '401': { description: Invalid or absent agent key }
 components:
   securitySchemes:
     AgentKey:
@@ -203,6 +215,10 @@ components:
         batch_id: { $ref: '#/components/schemas/Id' }
         received_at_us: { $ref: '#/components/schemas/TimeUs' }
         duplicate: { type: boolean }
+    AnalyzerStats:
+      type: object
+      required: [accepted_batches, rejected_batches, duplicates, conflicts, intervals, partial_intervals, alerts, write_failures, peak_pending, max_wait_us, pending]
+      additionalProperties: { type: integer, minimum: 0 }
     Episode:
       type: object
       required: [episode_id, sensor_id, run_id, first_seen_us, revision, src_ip, dst_ip, review_status, ml_status]
