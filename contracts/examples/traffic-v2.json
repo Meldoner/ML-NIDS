@@ -1,0 +1,43 @@
+{
+  "sensor_id": "sensor-01",
+  "run_id": "demo-01",
+  "batch_id": "batch-42",
+  "feature_version": 1,
+  "intervals": [
+    {
+      "interval_id": "interval-7",
+      "start_us": 1499449928700000,
+      "end_us": 1499449928800000,
+      "first_seen_us": 1499449928710000,
+      "last_seen_us": 1499449928760000,
+      "src_ip": "192.0.2.10",
+      "dst_ip": "192.0.2.20",
+      "src_port": 51000,
+      "dst_port": 443,
+      "protocol": "TCP",
+      "partial": false,
+      "stats": {
+        "packet_count": 3,
+        "payload_bytes": 300,
+        "payload_min": 100,
+        "payload_max": 100,
+        "payload_mean": 100,
+        "payload_std": 0,
+        "iat_min_ms": 20,
+        "iat_max_ms": 30,
+        "iat_mean_ms": 25,
+        "iat_std_ms": 5,
+        "syn_count": 0,
+        "syn_ack_count": 0,
+        "ack_count": 3,
+        "fin_count": 0,
+        "rst_count": 0,
+        "psh_count": 1,
+        "urg_count": 0,
+        "null_flag_count": 0,
+        "xmas_flag_count": 0,
+        "fin_only_count": 0
+      }
+    }
+  ]
+}

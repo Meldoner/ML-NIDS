@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package nids.v1;
+option go_package = "github.com/Meldoner/ML-NIDS/build/go/nids/v1;nidsv1";
+
+service Detector {
+  rpc PredictBatch(PredictBatchRequest) returns (PredictBatchResponse);
+}
+
+// Version 1. Field numbers define the order for the 22 model inputs.
+// Presence distinguishes a measured zero from a missing measurement.
+message FlowFeatures {
+  optional double flow_duration_ms = 1;
+  optional uint32 packet_count = 2;
+  optional uint32 payload_bytes = 3;
+  optional double packets_per_sec = 4;
+  optional double bytes_per_sec = 5;
+  optional uint32 payload_min = 6;
+  optional uint32 payload_max = 7;
+  optional double payload_mean = 8;
+  optional double payload_std = 9;
+  optional double iat_min_ms = 10;
+  optional double iat_max_ms = 11;
+  optional double iat_mean_ms = 12;
+  optional double iat_std_ms = 13;
+  optional uint32 syn_count = 14;
+  optional uint32 syn_ack_count = 15;
+  optional uint32 ack_count = 16;
+  optional uint32 fin_count = 17;
+  optional uint32 rst_count = 18;
+  optional uint32 psh_count = 19;
+  optional uint32 urg_count = 20;
+  optional uint32 null_flag_count = 21;
+  optional uint32 xmas_flag_count = 22;
+}
+
+message IntervalInput {
+  string interval_id = 1;
+  int64 start_us = 2;
+  int64 end_us = 3;
+  FlowFeatures features = 4;
+}
+
+message PredictBatchRequest {
+  string sensor_id = 1;
+  string run_id = 2;
+  string batch_id = 3;
+  uint32 feature_version = 4;
+  repeated IntervalInput intervals = 5;
+}
+
+enum ModelStatus {
+  MODEL_STATUS_UNSPECIFIED = 0;
+  MODEL_STATUS_OK = 1;
+  MODEL_STATUS_UNAVAILABLE = 2;
+}
+
+message ModelResult {
+  ModelStatus status = 1;
+  string model_version = 2;
+  optional double score = 3;
+  optional bool triggered = 4;
+  optional string predicted_class = 5;
+}
+
+message IntervalResult {
+  string interval_id = 1;
+  ModelResult isolation_forest = 2;
+  ModelResult lightgbm = 3;
+}
+
+message PredictBatchResponse {
+  string sensor_id = 1;
+  string run_id = 2;
+  string batch_id = 3;
+  uint32 feature_version = 4;
+  repeated IntervalResult results = 5;
+}

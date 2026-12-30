@@ -1,0 +1,32 @@
+@startuml
+title ML-NIDS · границы обмена данными
+hide footbox
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam sequenceMessageAlign center
+participant "Агент" as A
+participant "Анализатор" as G
+participant "Сервис ML" as M
+participant "Веб-панель" as W
+alt Совместимость с курсовой · HTTP v1
+    A -> G : packets, Unix в секундах
+    G --> A : alerts, X-ML-Status = unavailable_legacy
+else Целевая версия Go · HTTP v2
+    A -> G : интервалы потока, Unix в мкс
+    G -> G : проверка дублей и правило port_scan
+    opt Сработало правило
+        G -> G : эпизод в журнал NDJSON
+    end
+    G --> A : 202, received_at_us, duplicate
+end
+group Запланировано · веб-панель и ML
+    opt Сработало правило
+        G -> W : карточка, episode_id и revision
+    end
+    opt Полные интервалы
+        G -> M : PredictBatch · 22 признака
+        M --> G : две независимые оценки по interval_id
+        G -> W : обновление или новая карточка
+    end
+end
+@enduml

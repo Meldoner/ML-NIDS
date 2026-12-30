@@ -2,7 +2,7 @@ import logging
 import os
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from influx_writer import InfluxDBWriter
@@ -61,7 +61,9 @@ def health() -> Dict[str, Any]:
 
 
 @app.post("/api/v1/traffic")
-def ingest_traffic(batch: PacketBatch, _: None = Depends(verify_api_key)) -> Dict[str, Any]:
+def ingest_traffic(batch: PacketBatch, response: Response, _: None = Depends(verify_api_key)) -> Dict[str, Any]:
+	# Keep the original JSON body compatible with existing agents.
+	response.headers["X-ML-Status"] = "unavailable_legacy"
 	alerts: List[Alert] = []
 
 	for packet in batch.packets:

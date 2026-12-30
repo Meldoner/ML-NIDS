@@ -1,0 +1,17 @@
+{
+  "packets": [
+    {
+      "timestamp": 1499449928.74762,
+      "src_ip": "172.16.0.1",
+      "dst_ip": "192.168.10.50",
+      "src_port": 62393,
+      "dst_port": 3389,
+      "protocol": "TCP",
+      "tcp_flags": "S",
+      "packet_count": 1,
+      "syn_count": 1,
+      "ack_count": 0,
+      "payload_size": 0
+    }
+  ]
+}

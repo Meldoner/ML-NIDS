@@ -1,0 +1,20 @@
+{
+  "sensor_id": "sensor-01",
+  "run_id": "demo-01",
+  "batch_id": "batch-42",
+  "feature_version": 1,
+  "results": [
+    {
+      "interval_id": "interval-7",
+      "isolation_forest": {
+        "status": "MODEL_STATUS_OK",
+        "model_version": "if-example",
+        "score": 0,
+        "triggered": false
+      },
+      "lightgbm": {
+        "status": "MODEL_STATUS_UNAVAILABLE"
+      }
+    }
+  ]
+}

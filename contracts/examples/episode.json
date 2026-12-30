@@ -1,0 +1,13 @@
+{
+  "episode_id": "demo-fri-scan",
+  "sensor_id": "sensor-01",
+  "run_id": "fri-scan",
+  "first_seen_us": 1499449928747620,
+  "revision": 1,
+  "src_ip": "172.16.0.1",
+  "dst_ip": "192.168.10.50",
+  "rule": "port_scan",
+  "port_count": 21,
+  "review_status": "unreviewed",
+  "ml_status": "unavailable_legacy"
+}
