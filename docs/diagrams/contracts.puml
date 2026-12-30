@@ -1,29 +1,49 @@
 @startuml
-title ML-NIDS · границы обмена данными
+title ML-NIDS · от сводки до карточки
 hide footbox
 skinparam shadowing false
 skinparam defaultFontName DejaVu Sans
 skinparam sequenceMessageAlign center
-participant "Агент" as A
-participant "Анализатор" as G
-participant "Сервис ML" as M
+participant "Go-агент" as A
+participant "Go-анализатор" as G
+database "PostgreSQL" as P
 participant "Веб-панель" as W
-group Локальная версия Go · HTTP v2
-    A -> G : интервалы потока, Unix в мкс
-    G -> G : проверка дублей и правило port_scan
+participant "Сервис ML" as M
+
+group Вход и история · локальный режим с PostgreSQL
+    W -> G : POST session
+    G --> W : cookie аналитика
+    W -> G : GET episodes
+    G -> P : 50 последних изменений
+    P --> G : текущие версии карточек
+    G --> W : список с курсорами
+    W -> G : GET episodes/stream?after=курсор
+end
+group Новая порция · HTTP v2
+    A -> G : интервалы потока и ключ агента
+    G -> G : проверка повторов и правило port_scan
     opt Сработало правило
-        G -> G : эпизод в журнал NDJSON
+        G -> P : карточка с основаниями
+        P --> G : запись подтверждена
     end
     G --> A : 202, received_at_us, duplicate
 end
-group Запланировано · веб-панель и ML
-    opt Сработало правило
-        G -> W : карточка, episode_id и revision
+group Доставка и восстановление
+    loop Каждые 200 мс при открытом потоке
+        G -> P : изменения после курсора
+        P --> G : актуальные карточки
+        G --> W : SSE · id = change_id, data = карточка
+        W -> W : объединить по episode_id и revision
     end
-    opt Полные интервалы
-        G -> M : PredictBatch · 22 признака
-        M --> G : две независимые оценки по interval_id
-        G -> W : обновление или новая карточка
+    opt Связь прервалась
+        W -> G : GET episodes/stream с Last-Event-ID
+        G -> P : продолжить после последнего id
+        G --> W : пропущенные изменения
     end
+end
+group Запланировано · ML
+    G -> M : PredictBatch · 22 признака
+    M --> G : две независимые оценки по interval_id
+    G -> P : обновить карточку или создать новую
 end
 @enduml

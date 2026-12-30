@@ -233,3 +233,19 @@ func TestDroppedFramesAndLimit(t *testing.T) {
 		t.Fatal(s.report)
 	}
 }
+
+func TestReplayTimingIsOptIn(t *testing.T) {
+	for _, at := range []int64{0, 100000, 120000} {
+		c := testConfig()
+		c.traceAt = at
+		s := newStream(c, io.Discard)
+		start := time.Now().UnixMicro()
+		if err := replay(t.Context(), bytes.NewReader(capture(t, 0, 100000)), 0, s); err != nil {
+			t.Fatal(err)
+		}
+		got := s.report.FrameEnteredUS
+		if at == 100000 && (got < start || got > time.Now().UnixMicro()) || at != 100000 && got != 0 {
+			t.Fatalf("unexpected measurement %d for timestamp %d", got, at)
+		}
+	}
+}

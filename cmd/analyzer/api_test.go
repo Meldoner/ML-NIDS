@@ -153,6 +153,9 @@ func TestRejectWholeMalformedBatch(t *testing.T) {
 			t.Fatal("accepted invalid JSON or missing field")
 		}
 	}
+	b.SensorID = "dev\x00test"
+	sendBatch(t, a, b, 422)
+	b = example(t, 21)
 	b.Intervals[20].DstPort = nil
 	sendBatch(t, a, b, 422)
 	b = example(t, 1)

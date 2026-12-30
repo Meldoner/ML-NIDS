@@ -3,6 +3,8 @@
 !internal/**/*.go
 !.github/workflows/check.yml
 !tools/check.Dockerfile
+!tools/dashboard-requirements.txt
+!migrations/*.sql
 !contracts/**
 !docs/**
 !scripts/*.py

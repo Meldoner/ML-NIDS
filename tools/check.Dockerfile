@@ -21,7 +21,6 @@ WORKDIR /work/web
 COPY web/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
-COPY contracts/examples/episode.json /work/contracts/examples/
 RUN npm run build
 
 FROM tools AS verify

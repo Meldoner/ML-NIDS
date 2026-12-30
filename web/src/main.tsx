@@ -1,34 +1,212 @@
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import episode from "../../contracts/examples/episode.json";
+import { api, date, merge, time, title, type Change, type Episode, type Page } from "./episodes";
 import "./style.css";
 
-const time = new Date(episode.first_seen_us / 1000).toISOString();
-const fields = [
-  ["Источник", episode.src_ip],
-  ["Назначение", episode.dst_ip],
-  ["Правило", episode.rule],
-  ["Портов назначения", episode.port_count],
-];
+const paths = {
+  pulse: "M2 12h5l3-9 4 18 3-9h5",
+  scan: "M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M2 12h20M12 9v6",
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6",
+  exit: "M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5",
+  host: "M3 4h18v13H3zM8 21h8m-4-4v4",
+  server: "M3 3h18v7H3zM3 14h18v7H3zM7 6.5h1M7 17.5h1",
+  arrow: "M2 12h19m-6-6 6 6-6 6",
+  eye: "M1.5 12q10.5-16 21 0-10.5 16-21 0ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  user: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0",
+};
 
-function Example() {
-  return (
-    <>
-      <header><b>ML-NIDS</b> <span>Контрольная запись · CIC-IDS2017</span></header>
-      <article>
-        <time dateTime={time}>{time.slice(0, 10)} · {time.slice(11, 23)} UTC</time>
-        <h1>Возможное сканирование портов</h1>
-        <dl>{fields.map(([name, value]) => (
-          <div key={name}><dt>{name}</dt><dd>{value}</dd></div>
-        ))}</dl>
-        {episode.ml_status === "unavailable_legacy" &&
-          <p>Оценка ML недоступна. В сводке v1 недостаточно признаков.</p>}
-        <details>
-          <summary>Данные эпизода</summary>
-          <pre>{JSON.stringify(episode, null, 2)}</pre>
-        </details>
-      </article>
-    </>
-  );
+function Icon({name}: {name: keyof typeof paths}) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;
 }
 
-createRoot(document.getElementById("root")!).render(<Example />);
+function Brand() {
+  return <div className="brand"><span><Icon name="pulse"/></span>ML-NIDS</div>;
+}
+
+function Login({onLogin}: {onLogin: () => void}) {
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
+  return <main className="entrance">
+    <form onSubmit={async event => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      setBusy(true);
+      try {
+        const response = await fetch(api + "session", {method:"POST",
+          headers: {"Content-Type":"application/json"}, body: JSON.stringify(Object.fromEntries(fields))});
+        if (response.ok) return onLogin();
+        setMessage(response.status === 401 ? "Неверный логин или пароль" : "Вход недоступен. Повторите попытку.");
+      } catch { setMessage("Нет связи с анализатором"); }
+      finally { setBusy(false); }
+    }}>
+      <Brand/>
+      <h1>Вход в панель</h1>
+      <p>Мониторинг сетевых угроз</p>
+      <label htmlFor="username">Логин</label>
+      <input id="username" name="username" autoComplete="username" required autoFocus/>
+      <label htmlFor="password">Пароль</label>
+      <div className="password"><input id="password" name="password" type={show ? "text":"password"}
+        autoComplete="current-password" required/>
+        <button type="button" aria-pressed={show} aria-label={show ? "Скрыть пароль":"Показать пароль"}
+          onClick={() => setShow(!show)}><Icon name="eye"/></button></div>
+      {message && <p role="alert">{message}</p>}
+      <button className="primary" disabled={busy}>{busy ? "Проверка…" : "Войти"}<Icon name="arrow"/></button>
+    </form>
+  </main>;
+}
+
+const reviews = {unreviewed: "Не проверено", confirmed: "Подтверждено", false_positive: "Ложная тревога"};
+function Card({event: e}: {event: Episode}) {
+  const proof = e.evidence;
+  return <article className="panel card" data-episode-id={e.episode_id} data-revision={e.revision}>
+    <div className="heading">
+      <span className="target"><Icon name="scan"/></span>
+      <div><h2>{title(e)}</h2><span className="muted">{date(e.first_seen_us)} · {time(e.first_seen_us)} UTC</span></div>
+      <span className="tag">{reviews[e.review_status]}</span>
+    </div>
+    <div className="route">
+      <div><span><Icon name="host"/>Источник</span><strong>{e.src_ip}</strong></div>
+      <div className="direction">{proof.protocol}<Icon name="arrow"/></div>
+      <div><span><Icon name="server"/>Назначение</span><strong>{e.dst_ip}<em>:{e.dst_port}</em></strong></div>
+    </div>
+    <h3>Основание тревоги</h3>
+    <p>Число разных портов за {proof.window_ms / 1000} с достигло <b>{e.port_count}</b>.
+      Правило срабатывает, когда их больше {proof.threshold}.</p>
+    <div className="ports">{proof.ports.map(port =>
+      <code className={port === e.dst_port ? "trigger" : ""} key={port}>{port}</code>)}</div>
+    <div className="legend">Порт срабатывания · {e.dst_port}</div>
+    {proof.ports.length < e.port_count && <p>Показаны первые {proof.ports.length} номеров по возрастанию.</p>}
+    <p className="muted">Порты считаются по всем узлам назначения. Сверху показан узел, на котором сработало правило.</p>
+    <dl className="facts">
+      <div><dt>Правило</dt><dd><code>{e.rule}</code></dd></div>
+      <div><dt>Сенсор</dt><dd>{e.sensor_id}</dd></div>
+      <div><dt>Оценка ML</dt><dd>{proof.partial ? "Неполное окно" : e.ml_status === "unavailable" ? "Недоступна" : e.ml_status}</dd></div>
+    </dl>
+    <details><summary>Данные эпизода</summary>
+      <dl className="details">
+        <dt>ID эпизода</dt><dd>{e.episode_id}</dd><dt>Версия</dt><dd>{e.revision}</dd>
+        <dt>Прогон</dt><dd>{e.run_id}</dd><dt>Порция</dt><dd>{e.batch_id}</dd>
+        <dt>Интервалы</dt><dd>{e.interval_ids.join(", ")}</dd>
+        <dt>Наблюдение</dt><dd>{date(e.first_seen_us)} {time(e.first_seen_us)}.{String(e.first_seen_us % 1000000).padStart(6,"0")} UTC</dd>
+        <dt>Обработка</dt><dd>{date(e.detected_at_us)} {time(e.detected_at_us)} UTC</dd>
+      </dl>
+    </details>
+  </article>;
+}
+
+function App() {
+  const [session, setSession] = useState<"loading" | "login" | "active" | "error">("loading");
+  const [items, setItems] = useState<Change[]>([]);
+  const [selected, select] = useState("");
+  const [query, setQuery] = useState("");
+  const [before, setBefore] = useState("");
+  const [paging, setPaging] = useState(false);
+  const [live, setLive] = useState(false);
+  const [error, setError] = useState("");
+  const [generation, reload] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    let stream: EventSource | undefined;
+    function signOut() {
+      stream?.close();
+      setItems([]); select(""); setQuery(""); setBefore(""); setError(""); setLive(false);
+      setSession("login");
+    }
+    async function start() {
+      const response = await fetch(api + "episodes", {signal});
+      if (response.status === 401) return signOut();
+      if (!response.ok) throw Error();
+      const page: Page = await response.json();
+      if (signal.aborted) return;
+      setItems(page.items);
+      setBefore(page.has_more ? page.items.at(-1)!.cursor : "");
+      setSession("active");
+      const cursor = page.items[0]?.cursor ?? "0";
+      stream = new EventSource(api + "episodes/stream?after=" + cursor);
+      stream.onopen = () => setLive(true);
+      stream.onmessage = event => {
+        const episode: Episode = JSON.parse(event.data);
+        setItems(old => merge(old, [{cursor: event.lastEventId, episode}]));
+      };
+      stream.onerror = () => {
+        setLive(false);
+        // Network errors reconnect automatically with Last-Event-ID. A closed
+        // stream (e.g. expired cookie) needs a fresh authenticated snapshot.
+        if (stream?.readyState === EventSource.CLOSED && !signal.aborted) {
+          window.setTimeout(() => { if (!signal.aborted) reload(n => n+1); }, 1000);
+        }
+      };
+    }
+    start().catch(() => { if (!signal.aborted) setSession("error"); });
+    return () => { controller.abort(); stream?.close(); };
+  }, [generation]);
+
+  async function older() {
+    setPaging(true); setError("");
+    try {
+      const response = await fetch(api + "episodes?before=" + before);
+      if (response.status === 401) return reload(n => n+1);
+      if (!response.ok) throw Error();
+      const page: Page = await response.json();
+      setItems(old => merge(old, page.items));
+      setBefore(page.has_more ? page.items.at(-1)!.cursor : "");
+    } catch { setError("Не удалось загрузить историю. Попробуйте ещё раз."); }
+    finally { setPaging(false); }
+  }
+
+  async function logout() {
+    try {
+      const response = await fetch(api + "session", {method:"DELETE"});
+      if (!response.ok) throw Error();
+      window.location.reload();
+    } catch { setError("Не удалось завершить сеанс. Повторите попытку."); }
+  }
+
+  if (session === "login") return <Login onLogin={() => reload(n => n+1)}/>;
+  if (session !== "active") return <main className="entrance">
+    {session === "loading" ? "Загрузка…" : <div role="alert">Журнал недоступен. <button onClick={() => reload(n=>n+1)}>Повторить</button></div>}
+  </main>;
+
+  const list = items.map(i => i.episode).filter(e =>
+    [e.src_ip, e.dst_ip, e.sensor_id, e.rule, title(e), e.run_id].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const active = list.find(e => e.episode_id === selected) ?? list[0];
+  return <>
+    <header><div className="bar"><Brand/><span className="section">Мониторинг сети</span>
+      <span className="account"><Icon name="user"/>analyst</span>
+      <button className="exit" onClick={logout} aria-label="Выйти"><Icon name="exit"/></button>
+    </div></header>
+    <main className="workspace">
+      <div className="title"><h1>Журнал угроз</h1>
+        <span role="status" className={live ? "live" : "offline"}>{live ? "Подключено" : "Подключение…"}</span>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="columns">
+        <section className="panel feed">
+          <div className="filters"><h2>События <span>{list.length}</span></h2>
+            <label><Icon name="search"/><input type="search" aria-label="Поиск по загруженным событиям"
+              placeholder="Поиск по IP, сенсору, правилу" value={query} onChange={event => setQuery(event.target.value)}/></label>
+          </div>
+          <div className="rows">
+            {list.map(e => <button key={e.episode_id} className="row" aria-pressed={active === e}
+              onClick={() => select(e.episode_id)}>
+              <b>{title(e)}</b><time>{time(e.first_seen_us)}</time>
+              <code>{e.src_ip} → {e.dst_ip}</code>
+              <span>{e.sensor_id} · {date(e.first_seen_us)} UTC</span>
+            </button>)}
+            {!list.length && <p className="empty">{items.length ? "Нет совпадений среди загруженных событий" : "Событий пока нет"}</p>}
+            {before && <button className="more" onClick={older} disabled={paging}>{paging ? "Загрузка…" : "Загрузить ещё"}</button>}
+          </div>
+        </section>
+        {active ? <Card key={active.episode_id} event={active}/> :
+          <section className="panel empty"><Icon name="scan"/><h2>{items.length ? "Измените запрос" : "Ожидание событий"}</h2>
+            <p>{items.length ? "Поиск работает по загруженным карточкам." : "Новая тревога появится здесь автоматически."}</p></section>}
+      </div>
+    </main>
+  </>;
+}
+
+createRoot(document.getElementById("root")!).render(<App/>);

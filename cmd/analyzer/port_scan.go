@@ -2,7 +2,10 @@ package main
 
 import "github.com/Meldoner/ML-NIDS/internal/traffic"
 
-const windowUS = 5_000_000
+const (
+	windowUS      = 5_000_000
+	portThreshold = 20
+)
 
 type observation struct {
 	at   int64
@@ -55,7 +58,7 @@ func (s *scan) observe(i traffic.Interval) int {
 	}
 	s.active = append(s.active, observation{now, i.SrcIP, *i.DstPort})
 	src.ports[*i.DstPort]++
-	if len(src.ports) <= 20 || now-src.lastAlert < windowUS {
+	if len(src.ports) <= portThreshold || now-src.lastAlert < windowUS {
 		return 0
 	}
 	src.lastAlert = now

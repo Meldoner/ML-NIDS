@@ -30,7 +30,10 @@ func (i *Interval) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func validID(s string) bool { return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 128 }
+// PostgreSQL JSONB cannot represent NUL in an episode identifier.
+func validID(s string) bool {
+	return strings.TrimSpace(s) != "" && !strings.ContainsRune(s, 0) && utf8.RuneCountInString(s) <= 128
+}
 
 func (b Batch) Validate() error {
 	if !validID(b.SensorID) || !validID(b.RunID) || !validID(b.BatchID) || b.Version != FeatureVersion || len(b.Intervals) == 0 {

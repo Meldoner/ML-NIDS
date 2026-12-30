@@ -18,23 +18,25 @@ const maxWindowPackets = 65536
 const maxTimeUS = 1<<53 - 1
 
 type report struct {
-	Frames       int64 `json:"frames"`
-	NonIPv4      int64 `json:"non_ipv4"`
-	Malformed    int64 `json:"malformed"`
-	Fragments    int64 `json:"fragments"`
-	Late         int64 `json:"late"`
-	Overflow     int64 `json:"overflow"`
-	KernelDrops  int64 `json:"kernel_drops"`
-	Packets      int64 `json:"packets"`
-	PayloadBytes int64 `json:"payload_bytes"`
-	Windows      int64 `json:"windows"`
-	Intervals    int64 `json:"intervals"`
-	Partial      int64 `json:"partial_intervals"`
-	Batches      int64 `json:"batches"`
-	Interrupted  bool  `json:"interrupted"`
+	Frames         int64 `json:"frames"`
+	NonIPv4        int64 `json:"non_ipv4"`
+	Malformed      int64 `json:"malformed"`
+	Fragments      int64 `json:"fragments"`
+	Late           int64 `json:"late"`
+	Overflow       int64 `json:"overflow"`
+	KernelDrops    int64 `json:"kernel_drops"`
+	Packets        int64 `json:"packets"`
+	PayloadBytes   int64 `json:"payload_bytes"`
+	Windows        int64 `json:"windows"`
+	Intervals      int64 `json:"intervals"`
+	Partial        int64 `json:"partial_intervals"`
+	Batches        int64 `json:"batches"`
+	FrameEnteredUS int64 `json:"frame_entered_us,omitempty"`
+	Interrupted    bool  `json:"interrupted"`
 }
 
 type stream struct {
+	traceAt       int64
 	width, period int64 // microseconds of observation time
 	batchSize     int
 	batch         traffic.Batch
@@ -49,7 +51,8 @@ type stream struct {
 func newStream(c config, w io.Writer) *stream {
 	encoder := json.NewEncoder(w)
 	return &stream{
-		width: int64(c.windowMS) * 1000, period: int64(c.batchSeconds * 1e6), batchSize: c.batchSize,
+		traceAt: c.traceAt,
+		width:   int64(c.windowMS) * 1000, period: int64(c.batchSeconds * 1e6), batchSize: c.batchSize,
 		write: func(b *traffic.Batch) error { return encoder.Encode(b) },
 		batch: traffic.Batch{SensorID: c.sensor, RunID: c.run, Version: traffic.FeatureVersion},
 	}

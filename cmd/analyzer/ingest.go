@@ -41,6 +41,8 @@ type counters struct {
 type analyzer struct {
 	key      string
 	output   *json.Encoder
+	save     func([]episode) error
+	unsaved  []episode
 	mu       sync.Mutex
 	runs     map[runKey]*run
 	seen     map[batchKey]receipt
@@ -79,6 +81,20 @@ func (a *analyzer) cleanup(now time.Time) {
 	}
 }
 
+// Only one failed batch fits in memory. Do not acknowledge a retry or
+// advance the windows again until its original episodes have been saved.
+func (a *analyzer) flush() error {
+	if len(a.unsaved) == 0 {
+		return nil
+	}
+	if err := a.save(a.unsaved); err != nil {
+		a.stats.WriteFailures++
+		return err
+	}
+	a.unsaved = nil
+	return nil
+}
+
 // One critical section covers duplicate recognition, rule state and publication.
 // The first receipt is kept even after the client's connection closes.
 func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt, int) {
@@ -94,6 +110,9 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 	a.pending.Add(-1)
 	a.stats.PeakPending = max(a.stats.PeakPending, waiting)
 	a.stats.MaxWait = max(a.stats.MaxWait, time.Since(start).Microseconds())
+	if a.flush() != nil {
+		return traffic.Receipt{}, http.StatusServiceUnavailable
+	}
 	a.cleanup(received)
 	key := batchKey{runKey{b.SensorID, b.RunID}, b.BatchID}
 	if prior, ok := a.seen[key]; ok {
@@ -130,14 +149,20 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 		if i.Partial {
 			a.stats.Partial++
 		}
-		if n := state.observe(i); n > 0 {
+		if state.observe(i) > 0 {
 			a.stats.Alerts++
-			if err := a.output.Encode(newEpisode(b, i, n, time.Now().UnixMicro())); err != nil {
+			event := newEpisode(b, i, state.bySource[i.SrcIP].ports, time.Now().UnixMicro())
+			if a.save != nil {
+				a.unsaved = append(a.unsaved, event)
+			} else if err := a.output.Encode(event); err != nil {
 				a.stats.WriteFailures++
 			}
 		}
 	}
 	a.seen[key] = receipt{digest, received}
 	a.stats.Batches++
+	if a.flush() != nil {
+		return traffic.Receipt{}, http.StatusServiceUnavailable
+	}
 	return traffic.Receipt{BatchID: b.BatchID, ReceivedAt: received.UnixMicro()}, http.StatusAccepted
 }

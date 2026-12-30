@@ -133,7 +133,12 @@ def test_end_to_end_scan_and_duplicate_delivery(tmp_path):
     wrpcap(str(path), frames)
     report = verify(path, speed=0)
     event, = report["episodes"]
-    validate("Episode", event)
+    validate("EpisodePage", {"items": [{"cursor": "1", "episode": event}], "has_more": False})
+    proof = event["evidence"]
+    assert proof["ports"] == list(range(1, 22))
+    assert (proof["window_ms"], proof["threshold"], proof["protocol"]) == (5000, 20, "TCP")
+    with pytest.raises(ValidationError):
+        validate("LiveEpisode", {**event, "evidence": {**proof, "ports": [21, 21]}})
     validate("AnalyzerStats", report["analyzer"])
     assert event["first_seen_us"] == 10_210_000
     assert event["dst_port"] == event["port_count"] == 21

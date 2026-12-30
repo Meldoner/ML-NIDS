@@ -21,6 +21,7 @@ import (
 type config struct {
 	file, iface, sensor, run string
 	post                     bool
+	traceAt                  int64
 	windowMS, batchSize      int
 	batchSeconds, speed      float64
 }
@@ -32,6 +33,7 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 	flags.StringVar(&c.iface, "interface", getenv("SNIFF_INTERFACE"), "Linux Ethernet interface")
 	flags.StringVar(&c.sensor, "sensor-id", getenv("SENSOR_ID"), "sensor ID (required)")
 	flags.StringVar(&c.run, "run-id", rand.Text(), "unique run ID (random by default)")
+	flags.Int64Var(&c.traceAt, "trace-at-us", 0, "measure local arrival of one PCAP timestamp in microseconds")
 	flags.BoolVar(&c.post, "post", false, "send summaries to the local v2 analyzer instead of stdout")
 	flags.Float64Var(&c.speed, "speed", 1, "replay multiplier, 0 for no waits")
 	flags.IntVar(&c.windowMS, "window-ms", 100, "flow measurement window in milliseconds")
@@ -51,6 +53,9 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 	}
 	if flags.NArg() != 0 || (c.file == "") == (c.iface == "") {
 		return c, errors.New("select exactly one input: -pcap or -interface")
+	}
+	if c.traceAt < 0 || (c.traceAt != 0 && c.file == "") {
+		return c, errors.New("trace-at-us requires a file and a positive timestamp")
 	}
 	for _, id := range []string{c.sensor, c.run} {
 		if strings.TrimSpace(id) == "" || !utf8.ValidString(id) || utf8.RuneCountInString(id) > 128 {

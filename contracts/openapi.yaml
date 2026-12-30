@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: ML-NIDS
   version: 2.0.0
-  description: Local Go analyzer for flow intervals and detection counters.
+  description: Local Go analyzer. Session and episode endpoints require PostgreSQL mode.
 paths:
   /health:
     get:
@@ -31,7 +31,7 @@ paths:
         '409': { description: Batch ID reused with another payload }
         '413': { description: Request exceeds 4 MiB }
         '422': { description: Invalid or out-of-order interval or unsupported feature version }
-        '503': { description: Capacity reached. No part of the batch accepted. }
+        '503': { description: Capacity reached or storage unavailable. Counters may have advanced. Retry the identical batch. }
   /api/v2/stats:
     get:
       security: [{ AgentKey: [] }]
@@ -42,8 +42,79 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AnalyzerStats' }
         '401': { description: Invalid or absent agent key }
+  /api/v2/session:
+    post:
+      description: Open the single local analyst session for up to eight hours. Replaces any previous session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { const: analyst }
+                password: { type: string, format: password, writeOnly: true }
+      responses:
+        '204':
+          description: Signed in
+          headers:
+            Set-Cookie:
+              description: nids_session scoped to /api/v2/ with HttpOnly and SameSite=Strict
+              schema: { type: string }
+        '400': { description: Expected JSON credentials }
+        '401': { description: Invalid credentials }
+        '403': { description: Cross-origin request denied }
+    delete:
+      security: [{ AnalystSession: [] }, {}]
+      responses:
+        '204': { description: Cookie cleared and matching session revoked }
+        '403': { description: Cross-origin request denied }
+  /api/v2/episodes:
+    get:
+      description: Latest revision per episode, ordered by descending change cursor.
+      security: [{ AnalystSession: [] }]
+      parameters:
+        - name: before
+          in: query
+          description: Exclusive cursor of the previous page's last item
+          schema: { $ref: '#/components/schemas/Cursor' }
+      responses:
+        '200':
+          description: Up to 50 episodes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EpisodePage' }
+        '400': { description: Invalid cursor }
+        '401': { description: Sign in required }
+        '503': { description: History unavailable }
+  /api/v2/episodes/stream:
+    get:
+      description: New and revised episodes in ascending cursor order. Only the latest revision of each episode is retained.
+      security: [{ AnalystSession: [] }]
+      parameters:
+        - name: after
+          in: query
+          description: Exclusive cursor of the newest history item. Defaults to zero.
+          schema: { $ref: '#/components/schemas/Cursor' }
+        - name: Last-Event-ID
+          in: header
+          description: On reconnect this exclusive cursor takes precedence over after.
+          schema: { $ref: '#/components/schemas/Cursor' }
+      responses:
+        '200':
+          description: Each SSE message has a cursor in id and a complete LiveEpisode JSON object in data.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '400': { description: Invalid cursor }
+        '401': { description: Sign in required }
 components:
   securitySchemes:
+    AnalystSession:
+      type: apiKey
+      in: cookie
+      name: nids_session
     AgentKey:
       type: apiKey
       in: header
@@ -55,7 +126,8 @@ components:
       properties:
         status: { const: ok }
         influx_enabled: { type: boolean }
-    Id: { type: string, minLength: 1, maxLength: 128 }
+    Id: { type: string, minLength: 1, maxLength: 128, pattern: '^[^\x00]+$' }
+    Cursor: { type: string, pattern: '^[0-9]+$', description: Decimal nonnegative int64, encoded as a string }
     TimeUs: { type: integer, minimum: 0, maximum: 9007199254740991, description: Unix microseconds UTC }
     Port: { type: integer, minimum: 0, maximum: 65535 }
     Count: { type: integer, minimum: 0, maximum: 4294967295 }
@@ -176,3 +248,39 @@ components:
         interval_ids:
           type: array
           items: { $ref: '#/components/schemas/Id' }
+    LiveEpisode:
+      allOf:
+        - $ref: '#/components/schemas/Episode'
+        - type: object
+          required: [batch_id, interval_ids, detected_at_us, rule, dst_port, port_count, evidence]
+          properties:
+            rule: { const: port_scan }
+            interval_ids: { type: array, minItems: 1 }
+            evidence:
+              type: object
+              required: [window_ms, threshold, ports, protocol, partial]
+              properties:
+                window_ms: { type: integer, minimum: 1 }
+                threshold: { type: integer, minimum: 1 }
+                ports:
+                  type: array
+                  minItems: 1
+                  maxItems: 64
+                  uniqueItems: true
+                  items: { type: integer, minimum: 1, maximum: 65535 }
+                protocol: { enum: [TCP, UDP] }
+                partial: { type: boolean }
+    EpisodePage:
+      type: object
+      required: [items, has_more]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [cursor, episode]
+            properties:
+              cursor: { $ref: '#/components/schemas/Cursor' }
+              episode: { $ref: '#/components/schemas/LiveEpisode' }
+        has_more: { type: boolean }

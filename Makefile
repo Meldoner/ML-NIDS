@@ -20,3 +20,7 @@ verify: generate
 	python scripts/check_links.py
 	mkdir -p build/diagrams
 	java -Djava.awt.headless=true -jar "$(PLANTUML_JAR)" -failfast2 -tsvg -o "$(CURDIR)/build/diagrams" docs/diagrams/*.puml
+
+.PHONY: check-dashboard
+check-dashboard: check
+	python -m scripts.verify_dashboard

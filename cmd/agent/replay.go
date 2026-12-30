@@ -113,6 +113,9 @@ func replay(ctx context.Context, input io.Reader, speed float64, s *stream) erro
 		if err != nil {
 			return errors.Join(err, s.finish())
 		}
+		if s.traceAt != 0 && at == s.traceAt && s.report.FrameEnteredUS == 0 {
+			s.report.FrameEnteredUS = time.Now().UnixMicro()
+		}
 		if err := s.frame(data, info); err != nil {
 			return err
 		}

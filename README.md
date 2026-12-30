@@ -1,6 +1,6 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2, распознаёт повторную доставку и записывает события `port_scan` в NDJSON. Пока перенесено одно из девяти правил. Модели ML и обновление веб-панели в реальном времени ещё в разработке.
+В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит новые срабатывания `port_scan`, историю и основания тревоги. Пока перенесено одно из девяти правил. ML ещё не подключён.
 
 **Курсовая работа на Python** сохранена в ветке [`coursework-python`](https://github.com/Meldoner/ML-NIDS/tree/coursework-python) на коммите `924fe51`. В ней находятся агент Scapy, анализатор FastAPI, девять правил, Docker Compose с InfluxDB и Grafana и [инструкция запуска](https://github.com/Meldoner/ML-NIDS/blob/coursework-python/USAGE.md). [Как повторить сравнение](docs/experiments/README.md).
 
@@ -8,10 +8,16 @@
 
 В корне репозитория выполните `make check`. Нужны Make и Docker с BuildKit. Команда генерирует код Protobuf для Go и Python, запускает тесты, собирает обе программы для Linux и веб-страницу, проверяет документацию. Для сборки не нужны доступ к интерфейсу захвата, база данных и записи сетевого трафика.
 
-Для просмотра [контрольной карточки](http://127.0.0.1:8001/) из файла запустите локальный сервер.
+## Журнал угроз
+
+[Локальный запуск с PostgreSQL и пример карточки](docs/experiments/dashboard.md). Панель и API обслуживает один Go-анализатор. Для просмотра нужен тестовый вход `analyst`. Без `DATABASE_URL` анализатор выводит события в NDJSON, панель выключена.
+
+Для автоматической проверки в установленном Google Chrome активируйте окружение Python 3.12 и выполните команды ниже. Сценарий запускает свою временную БД в Docker и останавливает её после проверки.
 
 ```bash
-python3 -m http.server 8001 --bind 127.0.0.1 --directory build/web
+python -m pip install -r tools/dashboard-requirements.txt
+python -m scripts.captures --fetch
+make check-dashboard
 ```
 
 ## Проверка на записи трафика
@@ -31,7 +37,7 @@ python -m scripts.verify_analyzer
 
 - [Агент](cmd/agent/main.go) и [анализатор](cmd/analyzer/main.go) собираются как две программы из одного Go-модуля.
 - Пакет `internal/traffic` [проверяет сводки](internal/traffic/validation.go) и [рассчитывает признаки](internal/traffic/interval.go). [Контракты](docs/contracts.md) описывают обмен данными между компонентами.
-- [Веб-панель](web/src/main.tsx) показывает пример карточки.
+- [Веб-панель](web/src/main.tsx) читает историю и получает обновления через [Server-Sent Events](cmd/analyzer/dashboard.go). [Миграция](migrations/001_episodes.sql) создаёт таблицу эпизодов.
 - [Модульные тесты Python](tests/unit/test_captures.py) проверяют подготовку данных. Команда `make check` также запускает тесты Go и [интеграционные тесты](tests/integration/test_contract.py).
 
 ## Документация
