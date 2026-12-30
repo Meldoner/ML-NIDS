@@ -203,11 +203,54 @@ paths:
         '409': { description: Stale revision or unchanged or pending decision }
         '422': { description: Invalid review }
         '503': { description: Cannot verify permission or episode or confirm disk write }
+  /api/v2/overview:
+    get:
+      description: Recent traffic by receipt time and episodes by detection time. Each store can independently return null.
+      security: [{ AnalystSession: [] }]
+      parameters:
+        - name: period
+          in: query
+          schema: { enum: [15m, 1h, 24h], default: 1h }
+      responses:
+        '200':
+          description: Snapshot across all sensors
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Overview' }
+        '400': { description: Invalid period }
+        '401': { description: Sign in required }
   /api/v2/episodes:
     get:
       description: Latest revision per episode, ordered by descending change cursor.
       security: [{ AnalystSession: [] }]
       parameters:
+        - name: kind
+          in: query
+          description: Threats include rule alerts with or without ML. ML contains only alerts without a rule.
+          schema: { enum: [threats, ml] }
+        - name: q
+          in: query
+          description: Exact source or destination for a full IPv4 address. Otherwise case-insensitive literal text in addresses, IDs or event type.
+          schema: { type: string, maxLength: 128 }
+        - name: type
+          in: query
+          description: Rule code, predicted class for a LightGBM alert, or anomaly.
+          schema: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        - name: detector
+          in: query
+          description: Rule alone, rule with a model, or a specific model that signaled.
+          schema: { enum: [rule, both, isolation_forest, lightgbm] }
+        - name: status
+          in: query
+          schema: { enum: [unreviewed, confirmed, false_positive] }
+        - name: from_us
+          in: query
+          description: Inclusive detection time
+          schema: { $ref: '#/components/schemas/TimeUs' }
+        - name: until_us
+          in: query
+          description: Exclusive detection time, greater than from_us
+          schema: { $ref: '#/components/schemas/TimeUs' }
         - name: before
           in: query
           description: Exclusive cursor of the previous page's last item
@@ -218,7 +261,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/EpisodePage' }
-        '400': { description: Invalid cursor }
+        '400': { description: Invalid cursor or filter }
         '401': { description: Sign in required }
         '503': { description: History unavailable }
   /api/v2/episodes/stream:
@@ -475,6 +518,62 @@ components:
       type: object
       required: [accepted_batches, rejected_batches, duplicates, conflicts, intervals, partial_intervals, alerts, write_failures, peak_pending, max_wait_us, pending]
       additionalProperties: { type: integer, minimum: 0 }
+    Overview:
+      type: object
+      required: [from_us, until_us, alerts, flows]
+      properties:
+        from_us: { $ref: '#/components/schemas/TimeUs' }
+        until_us: { $ref: '#/components/schemas/TimeUs' }
+        alerts:
+          type: [object, 'null']
+          required: [head, threats, ml, unreviewed, unreviewed_ml, confirmed, false_positive]
+          properties:
+            head: { $ref: '#/components/schemas/Cursor' }
+          additionalProperties: { $ref: '#/components/schemas/Counter' }
+        flows:
+          type: [object, 'null']
+          required: [packets, bytes, intervals, series, sources, protocols]
+          properties:
+            packets: { $ref: '#/components/schemas/Counter' }
+            bytes: { $ref: '#/components/schemas/Counter', description: Payload bytes }
+            intervals: { $ref: '#/components/schemas/Counter' }
+            series:
+              type: array
+              maxItems: 30
+              description: Sparse equal-width intervals ordered by index. Missing buckets are empty.
+              items:
+                type: object
+                required: [bucket, packets, bytes]
+                properties:
+                  bucket: { type: integer, minimum: 0, maximum: 29 }
+                  packets: { $ref: '#/components/schemas/Counter' }
+                  bytes: { $ref: '#/components/schemas/Counter' }
+            sources:
+              type: array
+              maxItems: 5
+              items:
+                type: object
+                required: [ip, packets]
+                properties:
+                  ip: { type: string, format: ipv4 }
+                  packets: { $ref: '#/components/schemas/Counter' }
+            protocols:
+              type: array
+              maxItems: 4
+              items:
+                type: object
+                required: [protocol, packets]
+                properties:
+                  protocol: { enum: [TCP, UDP, ICMP, OTHER] }
+                  packets: { $ref: '#/components/schemas/Counter' }
+    Assessment:
+      type: object
+      required: [version, score, triggered]
+      properties:
+        version: { type: string, minLength: 1 }
+        score: { type: number }
+        triggered: { type: boolean }
+        predicted_class: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
     Episode:
       type: object
       required: [episode_id, sensor_id, run_id, first_seen_us, revision, src_ip, dst_ip, review_status, ml_status]
@@ -490,6 +589,15 @@ components:
         src_ip: { type: string, format: ipv4 }
         dst_ip: { type: string, format: ipv4 }
         rule: { type: string }
+        features:
+          type: object
+          additionalProperties: { type: number }
+        assessments:
+          type: object
+          additionalProperties: false
+          properties:
+            isolation_forest: { $ref: '#/components/schemas/Assessment' }
+            lightgbm: { $ref: '#/components/schemas/Assessment' }
         port_count: { $ref: '#/components/schemas/Count' }
         review_status: { enum: [unreviewed, confirmed, false_positive] }
         ml_status: { enum: [unavailable_legacy, incomplete, pending, partial, ready, unavailable] }
@@ -524,6 +632,28 @@ components:
         fin_only_count: { type: integer, minimum: 1 }
         xmas_flag_count: { type: integer, minimum: 1 }
     LiveEpisode:
+      oneOf:
+        - $ref: '#/components/schemas/RuleEpisode'
+        - $ref: '#/components/schemas/ModelEpisode'
+    ModelEpisode:
+      allOf:
+        - $ref: '#/components/schemas/Episode'
+        - type: object
+          required: [batch_id, interval_ids, detected_at_us, rule, evidence, assessments]
+          properties:
+            rule: { const: '' }
+            interval_ids: { type: array, minItems: 1 }
+            severity: { enum: [low, medium, high] }
+            evidence: { $ref: '#/components/schemas/Evidence' }
+            assessments:
+              anyOf:
+                - required: [isolation_forest]
+                  properties:
+                    isolation_forest: { properties: { triggered: { const: true } } }
+                - required: [lightgbm]
+                  properties:
+                    lightgbm: { properties: { triggered: { const: true } } }
+    RuleEpisode:
       allOf:
         - $ref: '#/components/schemas/Episode'
         - type: object
@@ -569,8 +699,11 @@ components:
               evidence: { required: [value] }
     EpisodePage:
       type: object
-      required: [items, has_more]
+      required: [items, has_more, head]
       properties:
+        head:
+          $ref: '#/components/schemas/Cursor'
+          description: Global SSE cursor before the initial search. Subsequent pages return zero and must not reset the stream.
         items:
           type: array
           maxItems: 50

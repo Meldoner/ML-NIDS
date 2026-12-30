@@ -32,3 +32,7 @@ check-storage: check
 .PHONY: check-access
 check-access: check
 	python -m scripts.verify_access
+
+.PHONY: check-workspace
+check-workspace: check
+	python -m scripts.verify_workspace

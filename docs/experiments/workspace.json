@@ -1,0 +1,23 @@
+{
+  "series_buckets": 30,
+  "alerts": {
+    "head": "56",
+    "threats": 54,
+    "ml": 2,
+    "unreviewed": 21,
+    "unreviewed_ml": 2,
+    "confirmed": 18,
+    "false_positive": 17
+  },
+  "intervals": 171,
+  "stale_review_http": 409,
+  "reviews": 2,
+  "user_changes": 2,
+  "checked_utc": "2026-12-30T17:43:17+00:00",
+  "browser": "159.0.8154.112",
+  "postgres": "17.12",
+  "widths": [
+    390,
+    1440
+  ]
+}

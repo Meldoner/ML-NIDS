@@ -16,7 +16,7 @@ type dashboard struct {
 	agentKey string
 	store    *storage
 	status   func() monitorStatus
-	read     func(context.Context, int64, bool) ([]change, error)
+	read     func(context.Context, int64, bool, episodeFilter) ([]change, error)
 
 	actions  sync.Mutex
 	mu       sync.Mutex
@@ -49,6 +49,7 @@ func (d *dashboard) routes(agent http.Handler, web string) http.Handler {
 		listJSON(w, r, d.store.history.db, `SELECT decision_id,episode_id,actor,previous_status,review_status,decided_at
             FROM review_audit WHERE episode_id=$1 ORDER BY decided_at DESC,decision_id DESC LIMIT 100`, r.PathValue("id"))
 	}))
+	mux.HandleFunc("GET /api/v2/overview", d.require("", d.overview))
 	mux.HandleFunc("GET /api/v2/episodes", d.episodes)
 	mux.HandleFunc("GET /api/v2/episodes/stream", d.episodes)
 	mux.Handle("/", agent)
@@ -85,13 +86,30 @@ func (d *dashboard) episodes(w http.ResponseWriter, r *http.Request) {
 		d.stream(w, r, cursor)
 		return
 	}
-	items, err := d.read(r.Context(), cursor, false)
+	filter, err := parseFilter(r.URL.Query())
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	// Subscribe from the global high-water mark, even for an empty search.
+	// Read it before the snapshot: overlapping changes are safe to merge by revision.
+	var head int64
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	if cursor == math.MaxInt64 {
+		err = d.store.history.db.QueryRowContext(ctx, "SELECT COALESCE(max(change_id),0) FROM episodes").Scan(&head)
+		if err != nil {
+			http.Error(w, "history unavailable", 503)
+			return
+		}
+	}
+	items, err := d.read(ctx, cursor, false, filter)
 	if err != nil {
 		http.Error(w, "history unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	d.remember(items)
-	respond(w, 200, map[string]any{"items": items[:min(pageSize, len(items))], "has_more": len(items) > pageSize})
+	respond(w, 200, map[string]any{"items": items[:min(pageSize, len(items))], "has_more": len(items) > pageSize, "head": strconv.FormatInt(head, 10)})
 }
 
 func (d *dashboard) stream(w http.ResponseWriter, r *http.Request, cursor int64) {
@@ -108,7 +126,7 @@ func (d *dashboard) stream(w http.ResponseWriter, r *http.Request, cursor int64)
 	defer timer.Stop()
 	var heartbeat time.Time
 	for d.valid(r) {
-		items, err := d.read(r.Context(), cursor, true)
+		items, err := d.read(r.Context(), cursor, true, episodeFilter{})
 		if err != nil || !d.valid(r) {
 			return
 		}

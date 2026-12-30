@@ -24,15 +24,16 @@ type decision struct {
 }
 
 type assessment struct {
-	ID         string  `json:"id"`
-	SensorID   string  `json:"sensor_id"`
-	RunID      string  `json:"run_id"`
-	IntervalID string  `json:"interval_id"`
-	EpisodeID  string  `json:"episode_id"`
-	Model      string  `json:"model"`
-	Version    string  `json:"version"`
-	Score      float64 `json:"score"`
-	Triggered  bool    `json:"triggered"`
+	PredictedClass string  `json:"predicted_class,omitempty"`
+	ID             string  `json:"id"`
+	SensorID       string  `json:"sensor_id"`
+	RunID          string  `json:"run_id"`
+	IntervalID     string  `json:"interval_id"`
+	EpisodeID      string  `json:"episode_id"`
+	Model          string  `json:"model"`
+	Version        string  `json:"version"`
+	Score          float64 `json:"score"`
+	Triggered      bool    `json:"triggered"`
 }
 
 type record struct {

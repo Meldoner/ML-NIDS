@@ -103,9 +103,10 @@ def main():
             heartbeat = dict(sensor_id=sample["sensor_id"], run_id="offline", state="replay", packets=63, drops=2)
             assert client.post(base + "/api/v2/heartbeat", json=heartbeat,
                                headers={"X-API-Key": key}, timeout=5).status_code == 204
-            expect(page.get_by_text("Сканирование портов", exact=True).first).to_be_visible(timeout=10000)
+            expect(page.locator(".rows").get_by_text("Сканирование портов", exact=True).first).to_be_visible(timeout=10000)
             expect(page.get_by_text("На диске", exact=False)).to_be_visible()
             page.reload()
+            page.locator("nav").get_by_role("button", name="Угрозы", exact=True).click()
             expect(page.get_by_text("История недоступна", exact=False)).to_be_visible(timeout=10000)
             expect(page.locator(".row")).to_have_count(1)
             expect(page.locator(".monitor")).to_contain_text("пакетов 63 · пропущено при захвате 2")
@@ -132,6 +133,7 @@ def main():
         with server(url, key, **config) as base:
             sign_in()
             page.goto(base)
+            page.locator("nav").get_by_role("button", name="Угрозы", exact=True).click()
             assert status()["queue"]["records"] == 3
             target = base + f"/api/v2/episodes/{episode_id}/reviews"
             assert page.request.post(target, data={"revision": 1, "status": "confirmed"}).status == 409

@@ -71,14 +71,18 @@ func (h *history) apply(ctx context.Context, r record) error {
 }
 
 // The pilot has a single serialized writer. History moves back, SSE moves forward.
-func (h *history) read(ctx context.Context, cursor int64, forward bool) ([]change, error) {
-	query := "SELECT change_id, payload FROM episodes WHERE change_id < $1 ORDER BY change_id DESC LIMIT $2"
+func (h *history) read(ctx context.Context, cursor int64, forward bool, filter episodeFilter) ([]change, error) {
+	var query string
+	var args []any
 	if forward {
 		query = "SELECT change_id, payload FROM episodes WHERE change_id > $1 ORDER BY change_id LIMIT $2"
+		args = []any{cursor, pageSize + 1}
+	} else {
+		query, args = filter.queryBefore(cursor)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	rows, err := h.db.QueryContext(ctx, query, cursor, pageSize+1)
+	rows, err := h.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

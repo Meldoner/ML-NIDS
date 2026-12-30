@@ -9,6 +9,7 @@ import time
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from urllib.parse import parse_qs, urlsplit
 
 import requests
 from playwright.sync_api import expect, sync_playwright
@@ -58,12 +59,12 @@ def bootstrap(url, password, username="operator", *, check=True):
     )
 
 
-def create_analyst(base, admin_password, password):
+def create_analyst(base, admin_password, password, username="analyst"):
     with requests.Session() as client:
         client.trust_env = False
         r = client.post(base + "/api/v2/session", json=dict(username="operator", password=admin_password), timeout=5)
         assert r.status_code == 204, r.text
-        r = client.post(base + "/api/v2/users", json=dict(username="analyst", roles=["analyst"],
+        r = client.post(base + "/api/v2/users", json=dict(username=username, roles=["analyst"],
                                                          password=password), timeout=5)
         assert r.status_code == 204, r.text
 
@@ -93,11 +94,13 @@ def server(url, key, *, crash=False, **settings):
             raise RuntimeError(errors)
 
 
-def login(page, base, password, username="analyst"):
+def login(page, base, password, username="analyst", *, journal=True):
     page.goto(base)
     page.get_by_label("Логин").fill(username)
     page.get_by_label("Пароль", exact=True).fill(password)
     page.get_by_role("button", name="Войти").click()
+    if journal:
+        page.locator("nav").get_by_role("button", name="Угрозы", exact=True).click()
     expect(page.get_by_role("status")).to_have_text("Подключено")
 
 
@@ -203,9 +206,12 @@ def main():
             expect(card).to_have_attribute("data-revision", "2", timeout=10000)
             expect(card).to_contain_text("Подтверждено")
             resumed = streams[-1].header_value("last-event-id")
+            if resumed is None:  # No SSE revisions since the last filtered snapshot.
+                resumed, = parse_qs(urlsplit(streams[-1].url).query)["after"]
             assert resumed == snapshot[0]["cursor"], resumed
             expect(card).to_have_attribute("data-episode-id", episode_id)
             page.reload()
+            page.locator("nav").get_by_role("button", name="Угрозы", exact=True).click()
             expect(card).to_have_attribute("data-episode-id", episode_id)
             expect(card).to_have_attribute("data-revision", "2")
             expect(page.locator(".row")).to_have_count(total)
@@ -227,6 +233,7 @@ def main():
                 SELECT payload || jsonb_build_object('episode_id', 'test-' || n, 'run_id', 'page-' || n)
                 FROM episodes CROSS JOIN generate_series(1, 50) n WHERE payload->>'rule' = 'port_scan';""")
             page.reload()
+            page.locator("nav").get_by_role("button", name="Угрозы", exact=True).click()
             expect(page.locator(".row")).to_have_count(50)
             page.get_by_role("button", name="Загрузить ещё").click()
             expect(page.locator(".row")).to_have_count(50 + total)

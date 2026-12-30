@@ -167,7 +167,7 @@ def test_end_to_end_scan_and_duplicate_delivery(tmp_path):
     wrpcap(str(path), frames)
     report = verify(path, speed=0)
     event, = report["episodes"]
-    validate("EpisodePage", {"items": [{"cursor": "1", "episode": event}], "has_more": False})
+    validate("EpisodePage", {"head": "1", "items": [{"cursor": "1", "episode": event}], "has_more": False})
     proof = event["evidence"]
     assert proof["ports"] == list(range(1, 22))
     assert (proof["window_ms"], proof["threshold"], proof["protocol"]) == (5000, 20, "TCP")
@@ -205,3 +205,29 @@ def test_all_rules_from_offline_intervals(tmp_path):
     assert "dst_port" not in by_rule["icmp_flood"]
     assert by_rule["icmp_flood"]["interval_ids"] == by_rule["large_icmp"]["interval_ids"]
     assert by_rule["icmp_flood"]["episode_id"] != by_rule["large_icmp"]["episode_id"]
+
+
+def test_workspace_snapshots_and_independent_scores():
+    summary = {"from_us": 0, "until_us": 3600_000_000, "alerts": None,
+               "flows": {"intervals": 1, "packets": 2, "bytes": 200,
+                         "series": [{"bucket": 29, "packets": 2, "bytes": 200}],
+                         "sources": [{"ip": "192.0.2.1", "packets": 2}],
+                         "protocols": [{"protocol": "TCP", "packets": 2}]}}
+    validate("Overview", summary)
+    validate("Overview", dict(summary, flows=None, alerts=dict(
+        head="4", threats=1, ml=1, unreviewed=1, unreviewed_ml=1, confirmed=1, false_positive=0)))
+    summary["flows"]["series"][0]["bucket"] = 30
+    with pytest.raises(ValidationError):
+        validate("Overview", summary)
+
+    event = dict(example("episode"), rule="", batch_id="batch-1", interval_ids=["id-1"],
+                 detected_at_us=1499449929000000, ml_status="ready", features={"syn_count": 8},
+                 evidence={"protocol": "TCP", "partial": False})
+    event.pop("port_count")
+    assessment = dict(version="fixture", score=0.25, triggered=False)
+    for model in ["isolation_forest", "lightgbm"]:
+        validate("LiveEpisode", dict(event, assessments={model: dict(assessment, triggered=True)}))
+    with pytest.raises(ValidationError):
+        validate("LiveEpisode", dict(event, assessments=dict(isolation_forest=assessment, lightgbm=assessment)))
+    with pytest.raises(ValidationError):
+        validate("LiveEpisode", dict(event, assessments={"lightgbm": {"triggered": True}}))

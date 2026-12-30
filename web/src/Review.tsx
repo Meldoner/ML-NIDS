@@ -8,9 +8,10 @@ type Decision = {
   review_status: Episode["review_status"];
 };
 
-export function Review({episode, canDecide}: {episode: Episode; canDecide: boolean}) {
+export function Review({episode, canDecide, pin}: {episode: Episode; canDecide: boolean; pin: () => void}) {
   const url = api + "episodes/" + encodeURIComponent(episode.episode_id) + "/reviews";
   const [pending, setPending] = useState(false);
+  const [queued, setQueued] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
   const [history, setHistory] = useState<Decision[] | null>(null);
@@ -27,32 +28,34 @@ export function Review({episode, canDecide}: {episode: Episode; canDecide: boole
       if (!controller.signal.aborted) setHistory(entries);
     }).catch(() => { if (!controller.signal.aborted) setUnavailable(true); });
     return () => controller.abort();
-  }, [open, url]);
+  }, [open, url, episode.revision]);
 
   async function submit(status: Decision["review_status"]) {
+    pin();
     setPending(true);
     setMessage("");
     try {
       const response = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({revision: episode.revision, status})});
       if (response.status === 202) {
-        setMessage("Решение принято в очередь. Ожидаем обновления истории.");
+        setQueued(episode.revision);
         return;
       }
       if (response.status === 409) setMessage("Карточка изменилась или решение уже в очереди. Проверьте текущий статус.");
       else if ([401, 403].includes(response.status)) setMessage("Нет права на изменение. Войдите заново.");
       else setMessage("Сохранение не подтверждено. Проверьте доступ и состояние хранилища.");
     } catch { setMessage("Нет подтверждения от сервера. Проверьте историю перед повтором."); }
-    setPending(false);
+    finally { setPending(false); }
   }
 
   return <section className="review" aria-label="Решение аналитика">
     {canDecide && <div className="actions">
       {episode.review_status !== "confirmed" &&
-        <button disabled={pending} onClick={() => submit("confirmed")}>Подтвердить угрозу</button>}
+        <button className="confirm" disabled={pending || queued===episode.revision} onClick={() => submit("confirmed")}>Подтвердить угрозу</button>}
       {episode.review_status !== "false_positive" &&
-        <button disabled={pending} onClick={() => submit("false_positive")}>Отметить ложной</button>}
+        <button disabled={pending || queued===episode.revision} onClick={() => submit("false_positive")}>Отметить ложной</button>}
     </div>}
+    {queued===episode.revision && <p className="notice" aria-live="polite">Решение принято в очередь. Ожидаем обновления истории.</p>}
     {message && <p className="notice" aria-live="polite">{message}</p>}
     <details onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>История решений</summary>

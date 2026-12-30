@@ -38,6 +38,7 @@ func TestSessionBoundary(t *testing.T) {
 		}
 		return w
 	}
+	call("GET", "overview", "", nil, 401)
 	call("GET", "episodes", "", nil, 401)
 	call("GET", "episodes/stream", "", nil, 401)
 	call("POST", "session", `{"username":"bad user","password":"agent"}`, nil, 401)
@@ -50,6 +51,8 @@ func TestSessionBoundary(t *testing.T) {
 	call("GET", "episodes", "", &http.Cookie{Name: sessionName, Value: "expired"}, 401)
 	call("POST", "traffic", "{}", c, 401)
 	call("GET", "stats", "", c, 401)
+	call("GET", "overview?period=10m", "", c, 400)
+	call("GET", "episodes?status=wrong", "", c, 400)
 	call("GET", "episodes?before=-1", "", c, 400)
 	call("GET", "episodes/stream?after=abc", "", c, 400)
 
@@ -71,7 +74,7 @@ func TestStreamResumesPastLastEventID(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			d := sessionDashboard()
-			d.read = func(_ context.Context, cursor int64, forward bool) ([]change, error) {
+			d.read = func(_ context.Context, cursor int64, forward bool, _ episodeFilter) ([]change, error) {
 				if !forward || (last == "" && cursor != 9) || (last != "" && cursor != 42) {
 					t.Fatalf("bad stream cursor %d", cursor)
 				}
