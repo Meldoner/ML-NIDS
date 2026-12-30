@@ -23,7 +23,7 @@ paths:
             schema: { $ref: '#/components/schemas/TrafficBatch' }
       responses:
         '202':
-          description: Receipt only. Not a claim that inference or storage has finished.
+          description: In database mode any new alerts are on disk. Flow storage and SQL delivery are asynchronous.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Receipt' }
@@ -31,7 +31,31 @@ paths:
         '409': { description: Batch ID reused with another payload }
         '413': { description: Request exceeds 4 MiB }
         '422': { description: Invalid or out-of-order interval or unsupported feature version }
-        '503': { description: Capacity reached or storage unavailable. Counters may have advanced. Retry the identical batch. }
+        '503': { description: Capacity reached or disk queue unavailable. Counters may have advanced. Retry the identical batch. }
+  /api/v2/heartbeat:
+    post:
+      description: Latest observation state and cumulative counters for this run. Maximum 4096 bytes.
+      security: [{ AgentKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Heartbeat' }
+      responses:
+        '204': { description: Sensor state updated }
+        '401': { description: Invalid or absent agent key }
+        '422': { description: Invalid report }
+  /api/v2/status:
+    get:
+      description: Local monitoring in database mode. Available during a history outage.
+      security: [{ AnalystSession: [] }]
+      responses:
+        '200':
+          description: Queue and sensor snapshot. Process counters reset on restart.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitorStatus' }
+        '401': { description: Sign in required }
   /api/v2/stats:
     get:
       security: [{ AgentKey: [] }]
@@ -125,13 +149,64 @@ components:
       required: [status, influx_enabled]
       properties:
         status: { const: ok }
-        influx_enabled: { type: boolean }
+        influx_enabled: { const: false, description: Legacy field. Does not indicate database availability. }
     Id: { type: string, minLength: 1, maxLength: 128, pattern: '^[^\x00]+$' }
     Cursor: { type: string, pattern: '^[0-9]+$', description: Decimal nonnegative int64, encoded as a string }
     TimeUs: { type: integer, minimum: 0, maximum: 9007199254740991, description: Unix microseconds UTC }
     Port: { type: integer, minimum: 0, maximum: 65535 }
     Count: { type: integer, minimum: 0, maximum: 4294967295 }
     Measurement: { type: number, minimum: 0 }
+    Counter: { type: integer, minimum: 0, maximum: 9223372036854775807 }
+    Heartbeat:
+      type: object
+      additionalProperties: false
+      required: [sensor_id, run_id, state]
+      properties:
+        sensor_id: { $ref: '#/components/schemas/Id' }
+        run_id: { $ref: '#/components/schemas/Id' }
+        state: { enum: [live, replay, finished, stopped, failed] }
+        packets: { $ref: '#/components/schemas/Counter' }
+        drops: { $ref: '#/components/schemas/Counter' }
+        unconfirmed_intervals: { $ref: '#/components/schemas/Counter' }
+    SensorState:
+      type: object
+      required: [sensor_id, run_id, state, packets, drops, unconfirmed_intervals, last_seen_us]
+      properties:
+        sensor_id: { $ref: '#/components/schemas/Id' }
+        run_id: { $ref: '#/components/schemas/Id' }
+        state: { enum: [live, replay, finished, stopped, failed, idle, lost, data] }
+        packets: { $ref: '#/components/schemas/Counter' }
+        drops: { $ref: '#/components/schemas/Counter' }
+        unconfirmed_intervals: { $ref: '#/components/schemas/Counter' }
+        last_seen_us: { $ref: '#/components/schemas/TimeUs' }
+        last_traffic_us: { $ref: '#/components/schemas/TimeUs' }
+    MonitorStatus:
+      type: object
+      required: [queue, sensors, history_failed, flow_failed, cleanup_failed, flow_unconfirmed, unconfirmed_alerts, rejected_batches]
+      properties:
+        history_failed: { type: boolean }
+        flow_failed: { type: boolean }
+        cleanup_failed: { type: boolean }
+        flow_unconfirmed: { $ref: '#/components/schemas/Counter' }
+        unconfirmed_alerts: { $ref: '#/components/schemas/Counter' }
+        rejected_batches: { $ref: '#/components/schemas/Counter' }
+        sensors:
+          type: array
+          maxItems: 32
+          items: { $ref: '#/components/schemas/SensorState' }
+        queue:
+          type: object
+          required: [records, bytes, limit, warning, blocked, alerts]
+          properties:
+            records: { $ref: '#/components/schemas/Counter' }
+            bytes: { $ref: '#/components/schemas/Counter' }
+            limit: { type: integer, minimum: 4096 }
+            warning: { type: boolean }
+            blocked: { type: boolean }
+            alerts:
+              type: array
+              maxItems: 50
+              items: { $ref: '#/components/schemas/LiveEpisode' }
     TrafficBatch:
       type: object
       additionalProperties: false

@@ -24,27 +24,47 @@ func openHistory(url string) (*history, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(8)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if _, err := db.ExecContext(ctx, "SELECT change_id, payload FROM episodes LIMIT 0"); err != nil {
-		db.Close()
-		return nil, err
-	}
+	// A temporarily unreachable database must not disable local detection.
 	return &history{db}, nil
 }
 
-// One INSERT commits every alert in the batch together. An ambiguous timeout
-// can be retried without overwriting an existing episode or its newer revision.
-func (h *history) save(events []episode) error {
-	data, err := json.Marshal(events)
+// One statement per record. ON CONFLICT and RETURNING make a retry
+// safe if the process stopped after commit but before the file was removed.
+func (h *history) apply(ctx context.Context, r record) error {
+	if d := r.Decision; d != nil {
+		_, err := h.db.ExecContext(ctx, `
+			WITH accepted AS (
+				INSERT INTO review_audit(decision_id,episode_id,actor,review_status,decided_at)
+				VALUES ($1,$2,$3,$4,$5) ON CONFLICT (decision_id) DO NOTHING
+				RETURNING episode_id,review_status
+			)
+			UPDATE episodes SET payload=payload||jsonb_build_object('review_status',accepted.review_status)
+			FROM accepted WHERE payload->>'episode_id'=accepted.episode_id`, d.ID, d.EpisodeID, d.Actor, d.Status, r.AcceptedAt)
+		return err
+	}
+	if m := r.Assessment; m != nil {
+		data, err := json.Marshal(m)
+		if err != nil {
+			return err
+		}
+		_, err = h.db.ExecContext(ctx, `
+			WITH accepted AS (
+				INSERT INTO analysis_results(result_id,received_at,payload)
+				VALUES ($1,$2,$3::jsonb) ON CONFLICT (result_id) DO NOTHING RETURNING payload
+			)
+			UPDATE episodes e SET payload=e.payload||jsonb_build_object('assessments',
+				COALESCE(e.payload->'assessments','{}'::jsonb)||jsonb_build_object(accepted.payload->>'model',accepted.payload))
+			FROM accepted WHERE e.payload->>'episode_id'=accepted.payload->>'episode_id'`,
+			m.ID, r.AcceptedAt, string(data))
+		return err
+	}
+	data, err := json.Marshal(r.Alerts)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	_, err = h.db.ExecContext(ctx, `INSERT INTO episodes (payload)
-		SELECT value FROM jsonb_array_elements($1::jsonb)
-		ON CONFLICT DO NOTHING`, string(data))
+	_, err = h.db.ExecContext(ctx, `INSERT INTO episodes (payload,stored_at)
+		SELECT value,$2 FROM jsonb_array_elements($1::jsonb)
+		ON CONFLICT DO NOTHING`, string(data), r.AcceptedAt)
 	return err
 }
 

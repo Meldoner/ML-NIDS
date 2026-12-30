@@ -45,6 +45,21 @@ def test_interval_and_episode():
         assert episode[field] == alert[field]
 
 
+def test_monitoring_contract():
+    pulse = dict(sensor_id="edge", run_id="run", state="live", packets=12, drops=0, unconfirmed_intervals=0)
+    validate("Heartbeat", pulse)
+    for fields in ({"state": "lost"}, {"drops": -1}, {"unknown": 1}):
+        with pytest.raises(ValidationError):
+            validate("Heartbeat", pulse | fields)
+    snapshot = dict(sensors=[dict(pulse, state="lost", last_seen_us=123)],
+                    queue=dict(records=0, bytes=0, limit=4096, warning=False, blocked=False, alerts=[]),
+                    history_failed=False, flow_failed=True, cleanup_failed=False,
+                    flow_unconfirmed=21, unconfirmed_alerts=0, rejected_batches=0)
+    validate("MonitorStatus", snapshot)
+    with pytest.raises(ValidationError):
+        validate("MonitorStatus", dict(snapshot, flow_unconfirmed=-1))
+
+
 @pytest.mark.parametrize("kind", ["pcap", "pcapng"])
 def test_agent_emits_v2_from_capture(tmp_path, kind):
     from decimal import Decimal

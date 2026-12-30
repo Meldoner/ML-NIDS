@@ -135,3 +135,7 @@ summary { color: var(--blue); cursor: pointer; font-weight: 600; font-size: 14px
   .facts div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px }
   .facts dd { text-align: right }
 }
+
+.monitor { color: var(--muted); font-size: 14px; margin: -8px 0 18px; overflow-wrap: anywhere }
+.monitor p { margin: 6px 0 }
+.notice { color: #854400; background: #fff4dc; border-radius: 6px; padding: 9px 13px; font-size: 14px }

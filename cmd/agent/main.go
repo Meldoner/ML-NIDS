@@ -15,7 +15,10 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf8"
+
+	"github.com/Meldoner/ML-NIDS/internal/traffic"
 )
 
 type config struct {
@@ -72,14 +75,46 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 	return c, nil
 }
 
-func run(ctx context.Context, c config, out, summary io.Writer) error {
+func run(ctx context.Context, c config, out, summary io.Writer) (err error) {
 	s := newStream(c, out)
-	var err error
 	if c.post {
-		s.write, err = localSender(os.Getenv("BACKEND_URL"), os.Getenv("BACKEND_API_KEY"))
-		if err != nil {
-			return err
+		client, configErr := localSender(os.Getenv("BACKEND_URL"), os.Getenv("BACKEND_API_KEY"))
+		if configErr != nil {
+			return configErr
 		}
+		s.write = client.send
+		mode := "live"
+		if c.file != "" {
+			mode = "replay"
+		}
+		report := func(state string) {
+			r := s.report
+			var unconfirmed int64
+			if state == "failed" {
+				unconfirmed = int64(len(s.batch.Intervals))
+			}
+			client.heartbeat(traffic.Heartbeat{SensorID: c.sensor, RunID: c.run, State: state,
+				Packets: r.Packets, Drops: r.KernelDrops + r.Overflow + r.Late + r.Malformed + r.Fragments,
+				Unconfirmed: unconfirmed})
+		}
+		var next time.Time
+		s.pulse = func(now time.Time) {
+			if !now.Before(next) {
+				report(mode)
+				next = now.Add(time.Second)
+			}
+		}
+		s.pulse(time.Now())
+		defer func() {
+			switch {
+			case err != nil:
+				report("failed")
+			case c.file != "" && !s.report.Interrupted:
+				report("finished")
+			default:
+				report("stopped")
+			}
+		}()
 	}
 	if c.file != "" {
 		f, e := os.Open(c.file)

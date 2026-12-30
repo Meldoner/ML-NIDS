@@ -21,7 +21,11 @@ make check
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 docker run --rm -d --name ml-nids-pilot -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD postgres:17-alpine
 until docker exec ml-nids-pilot pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done
-docker exec -i ml-nids-pilot psql -v ON_ERROR_STOP=1 -U postgres < migrations/001_episodes.sql
+for migration in migrations/00{1_episodes,2_history,3_flows}.sql; do
+    docker exec -i ml-nids-pilot psql -v ON_ERROR_STOP=1 -U postgres < "$migration" || break
+done
+export SPOOL_DIR="$(mktemp -d)"
+unset FLOW_DATABASE_URL SPOOL_MAX_BYTES
 
 export DATABASE_URL="postgres://postgres:${POSTGRES_PASSWORD}@127.0.0.1:55432/postgres?sslmode=disable"
 export API_KEY="$(openssl rand -hex 24)"
@@ -40,13 +44,13 @@ BACKEND_API_KEY="$API_KEY" build/ml-nids-agent -sensor-id dev -run-id fri-scan \
 
 Откройте «Данные эпизода», запомните ID и обновите страницу. При повторном выполнении той же команды дублей не появится. Для независимого наблюдения уберите `-run-id fri-scan`. Агент сгенерирует новый идентификатор прогона.
 
-Завершите демонстрацию командами ниже. Остановка контейнера с `--rm` удаляет временные данные. Для проверки одного перезапуска анализатора оставьте PostgreSQL работающим и запустите анализатор с прежним окружением. После перезапуска нужно снова войти.
+Завершите демонстрацию командами ниже. Остановка контейнера с `--rm` удаляет временные данные. Для проверки перезапуска оставьте PostgreSQL работающим и запустите анализатор с прежним окружением, включая тот же каталог `SPOOL_DIR`. Удаляйте только пустой каталог. Если в нём остались записи, сначала [восстановите доставку](./storage.md#как-настроить-и-восстановить). После перезапуска нужно снова войти.
 
 ```bash
 kill -TERM "$analyzer_pid"
 wait "$analyzer_pid"
-docker stop ml-nids-pilot
-unset POSTGRES_PASSWORD DATABASE_URL API_KEY ANALYST_PASSWORD analyzer_pid
+rmdir "$SPOOL_DIR" && docker stop ml-nids-pilot &&
+    unset POSTGRES_PASSWORD DATABASE_URL API_KEY ANALYST_PASSWORD analyzer_pid SPOOL_DIR
 ```
 
 ## Автоматическая проверка

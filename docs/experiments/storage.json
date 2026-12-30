@@ -1,0 +1,39 @@
+{
+  "reported_capture_drops": 2,
+  "preview_after_reload": 1,
+  "warning_bytes": 16384,
+  "full_bytes": 20480,
+  "audit_after_failed_update": 0,
+  "recovered_alerts": 4,
+  "flow_unconfirmed": 21,
+  "after_replay": {
+    "alerts": 6,
+    "assessments": 1,
+    "audit": 1,
+    "revision": 3
+  },
+  "before_at_after": {
+    "flow_batches": [
+      5,
+      0,
+      0
+    ],
+    "episodes": [
+      6,
+      0,
+      0
+    ],
+    "analysis_results": [
+      1,
+      0,
+      0
+    ],
+    "review_audit": [
+      1,
+      0,
+      0
+    ]
+  },
+  "postgresql": "17.12",
+  "checked_utc": "2026-12-30T16:24:27+00:00"
+}

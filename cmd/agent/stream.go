@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/Meldoner/ML-NIDS/internal/traffic"
 	"github.com/gopacket/gopacket"
@@ -36,6 +37,7 @@ type report struct {
 }
 
 type stream struct {
+	pulse         func(time.Time)
 	traceAt       int64
 	width, period int64 // microseconds of observation time
 	batchSize     int

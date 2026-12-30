@@ -1,0 +1,37 @@
+import type { Episode } from "./episodes";
+
+const states = {
+  data: "Получены сводки",
+  live: "Идёт захват", idle: "На связи, трафика нет", replay: "Воспроизведение PCAP",
+  finished: "Запись обработана", stopped: "Наблюдение остановлено",
+  failed: "Ошибка агента", lost: "Нет связи с сенсором",
+};
+
+export type MonitorStatus = {
+  sensors: {sensor_id: string; state: keyof typeof states; packets: number; drops: number; unconfirmed_intervals: number}[];
+  queue: {records: number; bytes: number; limit: number; warning: boolean; blocked: boolean; alerts: Episode[]};
+  history_failed: boolean; cleanup_failed: boolean; flow_failed: boolean;
+  flow_unconfirmed: number; unconfirmed_alerts: number; rejected_batches: number;
+};
+
+export function Monitor({status: s, offline}: {status: MonitorStatus | null; offline: boolean}) {
+  if (!s) return <p className="notice">Нет данных о состоянии анализатора</p>;
+  const q = s.queue;
+  return <section className="monitor" aria-label="Состояние наблюдения" aria-live="polite">
+    {!s.sensors.length && <p>Ожидание сигнала от агента</p>}
+    {s.sensors.map(sensor => <p key={sensor.sensor_id} className={
+      ["lost","stopped","failed"].includes(sensor.state) || sensor.drops || sensor.unconfirmed_intervals ? "notice" : ""}>
+      <strong>{sensor.sensor_id}</strong> · {states[sensor.state]}
+      {sensor.state !== "data" && <> · пакетов {sensor.packets}</>}
+      {sensor.drops > 0 && <> · пропущено при захвате {sensor.drops}</>}
+      {sensor.unconfirmed_intervals > 0 && <> · сводок без подтверждения {sensor.unconfirmed_intervals}</>}
+    </p>)}
+    {(offline || s.history_failed) && <p className="notice">История недоступна. Показываем доступные карточки и последние тревоги с диска.</p>}
+    {q.records > 0 && <p className={q.warning ? "notice" : ""}>Отложенная запись · в очереди {q.records} · занято {Math.ceil(100*q.bytes/q.limit)}%</p>}
+    {q.warning && <p className="notice">Мало места в очереди результатов</p>}
+    {(q.blocked || s.unconfirmed_alerts > 0) && <p className="notice">Запись очереди заблокирована · неподтверждённых тревог {s.unconfirmed_alerts}</p>}
+    {s.rejected_batches > 0 && <p className="notice">Отклонено порций за время работы анализатора · {s.rejected_batches}</p>}
+    {(s.flow_failed || s.flow_unconfirmed > 0) && <p className="notice">В статистике возможны пропуски · сводок без подтверждения БД {s.flow_unconfirmed}</p>}
+    {s.cleanup_failed && <p className="notice">Не удалось проверить сроки хранения. Анализатор повторит попытку.</p>}
+  </section>;
+}

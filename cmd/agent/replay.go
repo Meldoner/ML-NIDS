@@ -39,6 +39,7 @@ func captureReader(input io.Reader) (gopacket.PacketDataSource, error) {
 }
 
 type replayClock struct {
+	pulse  func(time.Time)
 	speed  float64
 	origin time.Time
 	first  int64
@@ -46,6 +47,9 @@ type replayClock struct {
 
 // Anchor all waits to the start, so processing time does not accumulate as drift.
 func (c *replayClock) wait(ctx context.Context, at int64) error {
+	if c.pulse != nil {
+		c.pulse(time.Now())
+	}
 	if c.speed == 0 {
 		return ctx.Err()
 	}
@@ -55,6 +59,16 @@ func (c *replayClock) wait(ctx context.Context, at int64) error {
 	elapsed := float64(at-c.first) * 1000 / c.speed
 	if elapsed >= math.MaxInt64 {
 		return errors.New("capture exceeds replay clock range")
+	}
+	if c.pulse != nil {
+		for time.Duration(elapsed)-time.Since(c.origin) > time.Second {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case now := <-time.After(time.Second):
+				c.pulse(now)
+			}
+		}
 	}
 	remaining := time.Duration(elapsed) - time.Since(c.origin)
 	if remaining <= 0 {
@@ -75,7 +89,7 @@ func replay(ctx context.Context, input io.Reader, speed float64, s *stream) erro
 	if err != nil {
 		return err
 	}
-	clock := replayClock{speed: speed}
+	clock := replayClock{speed: speed, pulse: s.pulse}
 	for ctx.Err() == nil {
 		data, info, err := reader.ReadPacketData()
 		if err == io.EOF && info.CaptureLength == 0 {

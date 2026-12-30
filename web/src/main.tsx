@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, date, merge, time, title, type Change, type Episode, type Page } from "./episodes";
+import { Monitor, type MonitorStatus } from "./Monitor";
 import "./style.css";
 
 const paths = {
@@ -145,9 +146,31 @@ function App() {
   const [query, setQuery] = useState("");
   const [before, setBefore] = useState("");
   const [paging, setPaging] = useState(false);
+  const [status, setStatus] = useState<MonitorStatus | null>(null);
+  const [offline, setOffline] = useState(false);
   const [live, setLive] = useState(false);
   const [error, setError] = useState("");
   const [generation, reload] = useState(0);
+
+  useEffect(() => {
+    if (session !== "active") return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    let timer: number;
+    async function poll() {
+      try {
+        const response = await fetch(api + "status", {signal});
+        if (response.status === 401) return reload(n => n+1);
+        if (!response.ok) throw Error();
+        setStatus(await response.json());
+      } catch {
+        if (!signal.aborted) setStatus(null);
+      }
+      if (!signal.aborted) timer = window.setTimeout(poll, 1000);
+    }
+    poll();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [session]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -156,26 +179,34 @@ function App() {
     function signOut() {
       stream?.close();
       setItems([]); select(""); setQuery(""); setBefore(""); setError(""); setLive(false);
-      setSession("login");
+      setStatus(null); setOffline(false); setSession("login");
     }
     async function start() {
       const response = await fetch(api + "episodes", {signal});
       if (response.status === 401) return signOut();
+      if (response.status === 503 && !signal.aborted) {
+        setOffline(true);
+        setSession("active");
+        window.setTimeout(() => { if (!signal.aborted) reload(n => n+1); }, 1000);
+        return;
+      }
       if (!response.ok) throw Error();
       const page: Page = await response.json();
       if (signal.aborted) return;
+      setOffline(false);
       setItems(page.items);
       setBefore(page.has_more ? page.items.at(-1)!.cursor : "");
       setSession("active");
       const cursor = page.items[0]?.cursor ?? "0";
       stream = new EventSource(api + "episodes/stream?after=" + cursor);
-      stream.onopen = () => setLive(true);
+      stream.onopen = () => { setLive(true); setOffline(false); };
       stream.onmessage = event => {
         const episode: Episode = JSON.parse(event.data);
         setItems(old => merge(old, [{cursor: event.lastEventId, episode}]));
       };
       stream.onerror = () => {
         setLive(false);
+        setOffline(true);
         // Network errors reconnect automatically with Last-Event-ID. A closed
         // stream (e.g. expired cookie) needs a fresh authenticated snapshot.
         if (stream?.readyState === EventSource.CLOSED && !signal.aborted) {
@@ -213,7 +244,10 @@ function App() {
     {session === "loading" ? "Загрузка…" : <div role="alert">Журнал недоступен. <button onClick={() => reload(n=>n+1)}>Повторить</button></div>}
   </main>;
 
-  const list = items.map(i => i.episode).filter(e =>
+  // Keep the durable cursor separate from the disk preview. The stored revision wins.
+  const stored = new Set(items.map(i => i.episode.episode_id));
+  const pending = new Map((status?.queue.alerts ?? []).filter(e => !stored.has(e.episode_id)).map(e => [e.episode_id, e]));
+  const list = [...pending.values(), ...items.map(i => i.episode)].filter(e =>
     [e.src_ip, e.dst_ip, e.sensor_id, e.rule, title(e), e.run_id].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const active = list.find(e => e.episode_id === selected) ?? list[0];
   return <>
@@ -225,6 +259,7 @@ function App() {
       <div className="title"><h1>Журнал угроз</h1>
         <span role="status" className={live ? "live" : "offline"}>{live ? "Подключено" : "Подключение…"}</span>
       </div>
+      <Monitor status={status} offline={offline}/>
       {error && <p role="alert">{error}</p>}
       <div className="columns">
         <section className="panel feed">
@@ -237,7 +272,7 @@ function App() {
               onClick={() => select(e.episode_id)}>
               <b>{title(e)}</b><time>{time(e.first_seen_us)}</time>
               <code>{e.src_ip} → {e.dst_ip}</code>
-              <span>{e.sensor_id} · {date(e.first_seen_us)} UTC</span>
+              <span>{e.sensor_id} · {date(e.first_seen_us)} UTC{pending.has(e.episode_id) && " · На диске"}</span>
             </button>)}
             {!list.length && <p className="empty">{items.length ? "Нет совпадений среди загруженных событий" : "Событий пока нет"}</p>}
             {before && <button className="more" onClick={older} disabled={paging}>{paging ? "Загрузка…" : "Загрузить ещё"}</button>}

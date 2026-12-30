@@ -53,7 +53,7 @@ func live(ctx context.Context, name string, s *stream) error {
 		}
 		return nil
 	}
-	tick := time.NewTicker(time.Duration(min(s.width, s.period)) * time.Microsecond)
+	tick := time.NewTicker(time.Duration(min(s.width, s.period, 1_000_000)) * time.Microsecond)
 	defer tick.Stop()
 	for {
 		select {
@@ -68,6 +68,9 @@ func live(ctx context.Context, name string, s *stream) error {
 				return err
 			}
 		case now := <-tick.C:
+			if s.pulse != nil {
+				s.pulse(now)
+			}
 			if err := drops(); err != nil {
 				return errors.Join(err, s.finish())
 			}

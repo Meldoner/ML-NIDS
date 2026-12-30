@@ -27,6 +27,10 @@ func (a *analyzer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid agent key", 401)
 		return
 	}
+	if r.Method == "POST" && r.URL.Path == "/api/v2/heartbeat" {
+		a.heartbeat(w, r)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/api/v2/stats" {
 		a.mu.Lock()
 		stats := a.stats

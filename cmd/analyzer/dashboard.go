@@ -19,6 +19,7 @@ const sessionName = "nids_session"
 
 type dashboard struct {
 	password string
+	status   func() monitorStatus
 	read     func(context.Context, int64, bool) ([]change, error)
 
 	// A single active test analyst until personal accounts are added.
@@ -78,6 +79,13 @@ func (d *dashboard) routes(agent http.Handler, web string) http.Handler {
 	mux.Handle("GET /assets/", http.FileServer(http.Dir(web)))
 	mux.HandleFunc("POST /api/v2/session", d.login)
 	mux.HandleFunc("DELETE /api/v2/session", d.logout)
+	mux.HandleFunc("GET /api/v2/status", func(w http.ResponseWriter, r *http.Request) {
+		if !d.valid(r) {
+			http.Error(w, "sign in required", 401)
+			return
+		}
+		respond(w, 200, d.status())
+	})
 	mux.HandleFunc("GET /api/v2/episodes", d.episodes)
 	mux.HandleFunc("GET /api/v2/episodes/stream", d.episodes)
 	mux.Handle("/", agent)

@@ -1,7 +1,9 @@
 package main
 
 import (
-	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base32"
+	"encoding/json"
 
 	"github.com/Meldoner/ML-NIDS/internal/traffic"
 )
@@ -54,9 +56,16 @@ func newEpisode(b traffic.Batch, i traffic.Interval, ctx windowStats, match find
 	}
 	return episode{
 		Evidence: match.proof, Context: ctx, Severity: match.severity,
-		ID: rand.Text(), SensorID: b.SensorID, RunID: b.RunID, BatchID: b.BatchID,
+		ID: episodeID(b, i, match.rule), SensorID: b.SensorID, RunID: b.RunID, BatchID: b.BatchID,
 		IntervalIDs: []string{i.ID}, FirstSeen: i.FirstSeen, DetectedAt: now,
 		SrcIP: i.SrcIP, DstIP: i.DstIP, DstPort: i.DstPort, PortCount: portCount,
 		Rule: match.rule, Revision: 1, ReviewStatus: "unreviewed", MLStatus: status,
 	}
+}
+
+// Keep the same public ID in the offline preview and after replaying a run.
+func episodeID(b traffic.Batch, i traffic.Interval, rule string) string {
+	key, _ := json.Marshal([4]string{b.SensorID, b.RunID, rule, i.ID})
+	sum := sha256.Sum256(key)
+	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:16])
 }

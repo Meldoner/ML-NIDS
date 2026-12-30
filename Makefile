@@ -24,3 +24,7 @@ verify: generate
 .PHONY: check-dashboard
 check-dashboard: check
 	python -m scripts.verify_dashboard
+
+.PHONY: check-storage
+check-storage: check
+	python -m scripts.verify_storage

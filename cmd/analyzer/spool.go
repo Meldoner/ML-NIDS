@@ -1,0 +1,268 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// Internal writes only. A decision and its audit information are one indivisible record.
+type decision struct {
+	ID        string `json:"id"`
+	EpisodeID string `json:"episode_id"`
+	Actor     string `json:"actor"`
+	Status    string `json:"status"`
+}
+
+type assessment struct {
+	ID         string  `json:"id"`
+	SensorID   string  `json:"sensor_id"`
+	RunID      string  `json:"run_id"`
+	IntervalID string  `json:"interval_id"`
+	EpisodeID  string  `json:"episode_id"`
+	Model      string  `json:"model"`
+	Version    string  `json:"version"`
+	Score      float64 `json:"score"`
+	Triggered  bool    `json:"triggered"`
+}
+
+type record struct {
+	AcceptedAt time.Time   `json:"accepted_at"`
+	Alerts     []episode   `json:"alerts,omitempty"`
+	Decision   *decision   `json:"decision,omitempty"`
+	Assessment *assessment `json:"assessment,omitempty"`
+}
+
+func (r record) valid() bool {
+	if r.AcceptedAt.IsZero() {
+		return false
+	}
+	if d := r.Decision; d != nil {
+		return len(r.Alerts) == 0 && r.Assessment == nil && d.Actor != "" && d.ID != "" && d.EpisodeID != "" &&
+			(d.Status == "confirmed" || d.Status == "false_positive")
+	}
+	if m := r.Assessment; m != nil {
+		return len(r.Alerts) == 0 && m.ID != "" && m.SensorID != "" && m.RunID != "" && m.IntervalID != "" && m.Version != "" && (m.Model == "isolation_forest" || m.Model == "lightgbm")
+	}
+	for _, e := range r.Alerts {
+		if e.ID == "" || len(e.IntervalIDs) == 0 || e.DetectedAt <= 0 {
+			return false
+		}
+	}
+	return len(r.Alerts) > 0
+}
+
+const defaultLimit = 64 << 20
+
+var errFull = errors.New("result queue limit reached")
+
+type fileEntry struct {
+	name  string
+	bytes int64
+}
+
+type spool struct {
+	mu          sync.Mutex
+	dir         *os.File
+	files       []fileEntry
+	next        uint64
+	used, limit int64
+	blocked     bool
+	wake        chan struct{}
+}
+
+// Charge at least one 4 KiB block per entry to bound small files as well.
+func charge(n int64) int64 { return max(4096, (n+4095)/4096*4096) }
+
+func openSpool(path string, limit int64) (*spool, error) {
+	if path == "" || limit <= 0 {
+		return nil, errors.New("invalid queue configuration")
+	}
+	if err := os.MkdirAll(path, 0700); err != nil {
+		return nil, err
+	}
+	dir, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	q := &spool{dir: dir, limit: limit, wake: make(chan struct{}, 1)}
+	if err = q.load(); err != nil {
+		dir.Close()
+		return nil, err
+	}
+	return q, nil
+}
+
+func (q *spool) load() error {
+	if err := syscall.Flock(int(q.dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(q.dir.Name()) // sorted by zero-padded sequence
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".nids-writing-") && entry.Type().IsRegular() {
+			// A temporary file has never been acknowledged.
+			if err := os.Remove(filepath.Join(q.dir.Name(), name)); err != nil {
+				return err
+			}
+			continue
+		}
+		if !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		n, err := strconv.ParseUint(strings.TrimSuffix(name, ".json"), 10, 64)
+		if err != nil || name != fmt.Sprintf("%020d.json", n) || !entry.Type().IsRegular() {
+			return fmt.Errorf("invalid queue entry %s", name)
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		q.next = n
+		q.used += charge(info.Size())
+		q.files = append(q.files, fileEntry{name, charge(info.Size())})
+	}
+	return nil
+}
+
+func (q *spool) enqueue(r record) error {
+	if !r.valid() {
+		return errors.New("invalid result record")
+	}
+	data, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	size := charge(int64(len(data)))
+	if size > q.limit-q.used {
+		if !q.blocked {
+			log.Print("result queue full; new results unconfirmed")
+		}
+		q.blocked = true
+		return errFull
+	}
+	q.next++
+	name := fmt.Sprintf("%020d.json", q.next)
+	if err := q.publish(name, data); err != nil {
+		q.blocked = true
+		return err
+	}
+	q.files = append(q.files, fileEntry{name, size})
+	q.used += size
+	if q.used >= q.limit-q.limit/5 && q.used-size < q.limit-q.limit/5 {
+		log.Print("result queue at 80% capacity")
+	}
+	q.blocked = false
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+	// If directory sync fails, leave the published item for idempotent retry.
+	if err := q.dir.Sync(); err != nil {
+		q.blocked = true
+		return err
+	}
+	return nil
+}
+
+func (q *spool) publish(name string, data []byte) error {
+	f, err := os.CreateTemp(q.dir.Name(), ".nids-writing-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), filepath.Join(q.dir.Name(), name))
+}
+
+func (q *spool) read(name string) (record, error) {
+	var r record
+	data, err := os.ReadFile(filepath.Join(q.dir.Name(), name))
+	if err != nil {
+		return r, err
+	}
+	if json.Unmarshal(data, &r) != nil || !r.valid() {
+		return r, fmt.Errorf("invalid queue record %s", name)
+	}
+	return r, nil
+}
+
+// Only the recovery worker removes files. It never holds the queue lock during SQL.
+func (q *spool) drainOne(apply func(record) error) (bool, error) {
+	q.mu.Lock()
+	if len(q.files) == 0 {
+		q.mu.Unlock()
+		return false, nil
+	}
+	file := q.files[0]
+	q.mu.Unlock()
+	r, err := q.read(file.name)
+	if err != nil {
+		return false, err
+	}
+	if err := apply(r); err != nil {
+		return false, err
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if err := os.Remove(filepath.Join(q.dir.Name(), file.name)); err != nil {
+		return false, err
+	}
+	q.files = q.files[1:]
+	q.used -= file.bytes
+	return true, q.dir.Sync()
+}
+
+type queueStatus struct {
+	Records int       `json:"records"`
+	Bytes   int64     `json:"bytes"`
+	Limit   int64     `json:"limit"`
+	Warning bool      `json:"warning"`
+	Blocked bool      `json:"blocked"`
+	Alerts  []episode `json:"alerts"`
+}
+
+func (q *spool) status() queueStatus {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	s := queueStatus{Records: len(q.files), Bytes: q.used, Limit: q.limit, Blocked: q.blocked,
+		Warning: q.used >= q.limit-q.limit/5, Alerts: []episode{}}
+	// Other files on the same volume can exhaust free space before our quota.
+	var fs syscall.Statfs_t
+	if syscall.Fstatfs(int(q.dir.Fd()), &fs) == nil && uint64(fs.Bavail)*uint64(fs.Bsize) < uint64(q.limit/5) {
+		s.Warning = true
+	}
+	// Bound the preview independently of backlog size.
+	for i := len(q.files) - 1; i >= max(0, len(q.files)-pageSize) && len(s.Alerts) < pageSize; i-- {
+		r, err := q.read(q.files[i].name)
+		if err != nil {
+			s.Blocked = true
+			break
+		}
+		for j := len(r.Alerts) - 1; j >= 0 && len(s.Alerts) < pageSize; j-- {
+			s.Alerts = append(s.Alerts, r.Alerts[j])
+		}
+	}
+	return s
+}

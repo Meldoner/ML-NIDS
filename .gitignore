@@ -222,3 +222,4 @@ __marimo__/
 # ML-NIDS
 /web/node_modules/
 /data/baseline/
+/data/spool/

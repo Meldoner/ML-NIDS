@@ -5,6 +5,7 @@ import os
 import secrets
 import subprocess
 import time
+import tempfile
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -18,10 +19,10 @@ IMAGE = "postgres:17-alpine"
 
 
 @contextmanager
-def database():
+def database(migrations=("001_episodes", "002_history", "003_flows")):
     password = secrets.token_hex(24)
     container = subprocess.check_output(
-        ["docker", "run", "-d", "--rm", "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD", IMAGE],
+        ["docker", "run", "-d", "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD", IMAGE],
         env={**os.environ, "POSTGRES_PASSWORD": password}, text=True,
     ).strip()
     try:
@@ -39,19 +40,21 @@ def database():
             raise TimeoutError("PostgreSQL startup")
         target = subprocess.check_output(["docker", "port", container, "5432/tcp"], text=True).strip()
         assert target.startswith("127.0.0.1:")
-        migration = (captures.ROOT / "migrations/001_episodes.sql").read_text()
-        sql(migration)
-        sql(migration)
-        yield f"postgres://postgres:{password}@{target}/postgres?sslmode=disable", sql
+        for name in migrations:
+            migration = (captures.ROOT / "migrations" / f"{name}.sql").read_text()
+            sql(migration)
+            sql(migration)
+        yield f"postgres://postgres:{password}@{target}/postgres?sslmode=disable", sql, container
     finally:
-        subprocess.run(["docker", "stop", "-t", "3", container], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["docker", "rm", "-fv", container], check=True, stdout=subprocess.DEVNULL)
 
 
 @contextmanager
-def server(url, key, password):
+def server(url, key, password, *, crash=False, **settings):
+    temp = tempfile.TemporaryDirectory()
     proc = subprocess.Popen(
         [BUILD / "ml-nids-analyzer", "-listen", "127.0.0.1:0", "-web", BUILD / "web"],
-        env={"API_KEY": key, "ANALYST_PASSWORD": password, "DATABASE_URL": url},
+        env={"API_KEY": key, "ANALYST_PASSWORD": password, "DATABASE_URL": url, "SPOOL_DIR": temp.name, **settings},
         stderr=subprocess.PIPE, text=True,
     )
     try:
@@ -61,9 +64,13 @@ def server(url, key, password):
             raise RuntimeError(line)
         yield "http://" + address
     finally:
-        proc.terminate()
+        if crash:
+            proc.kill()
+        else:
+            proc.terminate()
         _, errors = proc.communicate(timeout=10)
-        if proc.returncode:
+        temp.cleanup()
+        if proc.returncode and not crash:
             raise RuntimeError(errors)
 
 
@@ -95,7 +102,7 @@ def main():
             raise RuntimeError(result.stderr.decode())
         return json.loads(result.stderr)
 
-    with database() as (url, sql), sync_playwright() as pw:
+    with database() as (url, sql, _), sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": 1440, "height": 940})
         errors = []
@@ -135,6 +142,14 @@ def main():
             page.screenshot(path=BUILD / "dashboard-mobile.png", full_page=True)
             page.set_viewport_size({"width": 1440, "height": 940})
             snapshot = page.request.get(base + "/api/v2/episodes").json()["items"]
+            status = page.request.get(base + "/api/v2/status").json()
+            sensor, = status["sensors"]
+            assert sensor["state"] == "finished" and sensor["packets"] == measurement["packets"] == 8414
+            assert not (sensor["drops"] or sensor["unconfirmed_intervals"] or status["flow_unconfirmed"])
+            deadline = time.monotonic() + 5
+            while int(sql("SELECT COALESCE(sum(jsonb_array_length(intervals)),0) FROM flow_batches")) != 8195:
+                assert time.monotonic() < deadline, "incomplete flow summaries"
+                time.sleep(.1)
             assert Counter(item["episode"]["rule"] for item in snapshot) == expected
             ids = {item["episode"]["episode_id"] for item in snapshot}
             assert len(ids) == total

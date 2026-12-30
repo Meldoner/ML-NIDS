@@ -27,7 +27,7 @@ FROM tools AS verify
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY . .
-RUN --network=none make verify
+RUN --network=none --mount=type=tmpfs,target=/spool-test,size=65536 TEST_SPOOL_TMPFS=/spool-test make verify
 
 FROM scratch AS artifacts
 COPY --from=verify /work/build/ /

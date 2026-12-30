@@ -42,6 +42,8 @@ type analyzer struct {
 	key      string
 	output   *json.Encoder
 	save     func([]episode) error
+	storage  *storage
+	sensors  map[string]sensorState
 	unsaved  []episode
 	mu       sync.Mutex
 	runs     map[runKey]*run
@@ -57,7 +59,7 @@ const retention = 10 * time.Minute
 
 func newAnalyzer(key string, w io.Writer) *analyzer {
 	return &analyzer{
-		key: key, output: json.NewEncoder(w),
+		key: key, output: json.NewEncoder(w), sensors: make(map[string]sensorState),
 		runs: make(map[runKey]*run), seen: make(map[batchKey]receipt),
 		slots: make(chan struct{}, 8),
 	}
@@ -168,6 +170,10 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 	}
 	a.seen[key] = receipt{digest, received}
 	a.stats.Batches++
+	a.receivedTraffic(b, received)
+	if a.storage != nil {
+		a.storage.submitFlow(b, received)
+	}
 	if a.flush() != nil {
 		return traffic.Receipt{}, http.StatusServiceUnavailable
 	}

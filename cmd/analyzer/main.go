@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -31,6 +32,8 @@ func main() {
 		listener.Close()
 		log.Fatal("this pilot server only accepts loopback addresses")
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	a := newAnalyzer(key, os.Stdout)
 	var handler http.Handler = a
 	if url := os.Getenv("DATABASE_URL"); url != "" {
@@ -43,15 +46,36 @@ func main() {
 		}
 		h, err := openHistory(url)
 		if err != nil {
-			log.Fatal("cannot open episode history: check DATABASE_URL and apply migrations/001_episodes.sql")
+			log.Fatal("cannot configure episode history")
 		}
-		defer h.db.Close()
-		a.save = h.save
-		ui := &dashboard{password: password, read: h.read}
+		flowsURL := os.Getenv("FLOW_DATABASE_URL")
+		if flowsURL == "" {
+			flowsURL = url
+		}
+		flows, err := openHistory(flowsURL)
+		if err != nil {
+			log.Fatal("cannot configure flow storage")
+		}
+		path := os.Getenv("SPOOL_DIR")
+		if path == "" {
+			path = "data/spool"
+		}
+		limit := int64(defaultLimit)
+		if raw := os.Getenv("SPOOL_MAX_BYTES"); raw != "" {
+			limit, err = strconv.ParseInt(raw, 10, 64)
+			if err != nil || limit < 4096 {
+				log.Fatal("SPOOL_MAX_BYTES must be at least 4096")
+			}
+		}
+		q, err := openSpool(path, limit)
+		if err != nil {
+			log.Fatal("cannot open result queue: ", err)
+		}
+		store := &storage{queue: q, history: h, flows: flows.db}
+		a.storage, a.save = store, store.save
+		ui := &dashboard{password: password, read: h.read, status: a.status}
 		handler = ui.routes(a, *web)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	server := &http.Server{
 		BaseContext: func(net.Listener) context.Context { return ctx },
 		Handler:     handler, ReadHeaderTimeout: 3 * time.Second,
@@ -65,6 +89,10 @@ func main() {
 		done <- server.Shutdown(deadline)
 	}()
 	log.Printf("listening on %s", listener.Addr())
+	if a.storage != nil {
+		a.storage.start(ctx)
+		defer a.storage.close()
+	}
 	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
