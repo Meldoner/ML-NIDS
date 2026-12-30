@@ -12,7 +12,7 @@
 
 ## Как открыть журнал локально
 
-Выполните команды из корня проекта в одном терминале Linux. Нужны Docker с BuildKit, Make, OpenSSL и свободные порты 55432 и 8081. Если фрагментов в `data/baseline/` ещё нет, в виртуальном окружении Python 3.12 выполните `python -m pip install requests==2.34.2` и `python -m scripts.captures --fetch`.
+Выполните команды из корня проекта в одном терминале Bash на Linux. Нужны Docker с BuildKit, Make, OpenSSL и свободные порты 55432 и 8081. Если фрагментов в `data/baseline/` ещё нет, в виртуальном окружении Python 3.12 выполните `python -m pip install requests==2.34.2` и `python -m scripts.captures --fetch`.
 
 Пример создаёт временную БД только для демонстрации. Порты привязаны к локальному компьютеру. Для подключения к этому контейнеру используется HTTP-панель на loopback и локальное соединение с PostgreSQL без TLS. Для внешней сети такой запуск не предусмотрен.
 
@@ -21,21 +21,23 @@ make check
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 docker run --rm -d --name ml-nids-pilot -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD postgres:17-alpine
 until docker exec ml-nids-pilot pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done
-for migration in migrations/00{1_episodes,2_history,3_flows}.sql; do
+for migration in migrations/*.sql; do
     docker exec -i ml-nids-pilot psql -v ON_ERROR_STOP=1 -U postgres < "$migration" || break
 done
 export SPOOL_DIR="$(mktemp -d)"
-unset FLOW_DATABASE_URL SPOOL_MAX_BYTES
+unset FLOW_DATABASE_URL AUTH_DATABASE_URL SPOOL_MAX_BYTES ANALYST_PASSWORD
 
 export DATABASE_URL="postgres://postgres:${POSTGRES_PASSWORD}@127.0.0.1:55432/postgres?sslmode=disable"
 export API_KEY="$(openssl rand -hex 24)"
-export ANALYST_PASSWORD="$(openssl rand -hex 16)"
+read -r -s -p 'Пароль первого администратора (минимум 15 символов) ' first_password
+printf '\n'
+printf '%s\n' "$first_password" | build/ml-nids-analyzer -init-admin operator
+unset first_password
 build/ml-nids-analyzer &
 analyzer_pid=$!
-printf 'Пароль для analyst  %s\n' "$ANALYST_PASSWORD"
 ```
 
-Откройте [журнал на 127.0.0.1](http://127.0.0.1:8081/), войдите под именем `analyst` с выведенным паролем и дождитесь надписи «Подключено». В том же терминале запустите агент.
+Откройте [журнал на 127.0.0.1](http://127.0.0.1:8081/), войдите под именем `operator` с заданным паролем и дождитесь надписи «Подключено». У первого администратора есть право просмотра. Для ручного разбора [создайте личный аккаунт аналитика](./access.md#как-добавить-аналитика). В том же терминале запустите агент.
 
 ```bash
 BACKEND_API_KEY="$API_KEY" build/ml-nids-agent -sensor-id dev -run-id fri-scan \
@@ -50,7 +52,7 @@ BACKEND_API_KEY="$API_KEY" build/ml-nids-agent -sensor-id dev -run-id fri-scan \
 kill -TERM "$analyzer_pid"
 wait "$analyzer_pid"
 rmdir "$SPOOL_DIR" && docker stop ml-nids-pilot &&
-    unset POSTGRES_PASSWORD DATABASE_URL API_KEY ANALYST_PASSWORD analyzer_pid SPOOL_DIR
+    unset POSTGRES_PASSWORD DATABASE_URL API_KEY analyzer_pid SPOOL_DIR
 ```
 
 ## Автоматическая проверка
@@ -63,14 +65,14 @@ python -m scripts.captures --fetch
 make check-dashboard
 ```
 
-Для повторного измерения с уже собранными программами выполните `python -m scripts.verify_dashboard > build/dashboard.json`. Снимки для экранов шириной 1440 и 390 пикселей появятся в `build/dashboard.png` и `build/dashboard-mobile.png`. Новый прогон создаст собственную БД и новый ID эпизода.
+Для повторного измерения с уже собранными программами выполните `python -m scripts.verify_dashboard > build/dashboard.json`. Снимки для экранов шириной 1440 и 390 пикселей появятся в `build/dashboard.png` и `build/dashboard-mobile.png`. Новый прогон создаст собственную БД. С этапа 7 одинаковые идентификаторы наблюдения дают тот же ID карточки.
 
 | Шаг проверки | Что наблюдалось |
 | --- | --- |
 | Запустить пустой PostgreSQL и дважды применить [миграцию](../../migrations/001_episodes.sql) | Схема создалась, повтор прошёл без ошибки. После входа список пуст |
 | Передать `fri-scan` и дождаться события SSE | Одна карточка версии 1, показан 21 порт, выделен порт 3389, оценка ML недоступна |
 | Повторить все 53 порции с исходными идентификаторами | Одна тревога, 53 распознанных повтора |
-| На время скрыть таблицу в тестовой БД, восстановить её и изменить статус через SQL | Браузер показал переподключение, передал `Last-Event-ID: 1` и получил версию 2 той же карточки. Изменение через SQL имитирует обновление, ручной разбор появится на этапе 9 |
+| На время скрыть таблицу в тестовой БД, восстановить её и изменить статус через SQL | Браузер показал переподключение, передал `Last-Event-ID: 1` и получил версию 2 той же карточки. Изменение через SQL имитирует обновление. С этапа 8 [разбор через API](./access.md) проверяется отдельно |
 | Перезагрузить страницу и выйти | Сохранилась одна карточка версии 2. После выхода история вернула HTTP 401 |
 | Перезапустить анализатор, заново передать запись и войти | В БД одна запись с исходным ID и версией 2 |
 | Добавить 50 тестовых записей после измерения | Загрузились 50 записей и ещё одна по кнопке. Поиск по `fri-scan` оставил исходную карточку |

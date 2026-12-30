@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: ML-NIDS
   version: 2.0.0
-  description: Local Go analyzer. Session and episode endpoints require PostgreSQL mode.
+  description: Local Go analyzer. Dashboard endpoints require PostgreSQL mode. The agent key never grants dashboard privileges.
 paths:
   /health:
     get:
@@ -67,17 +67,27 @@ paths:
               schema: { $ref: '#/components/schemas/AnalyzerStats' }
         '401': { description: Invalid or absent agent key }
   /api/v2/session:
+    get:
+      security: [{ AnalystSession: [] }]
+      responses:
+        '200':
+          description: Current account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '401': { description: Sign in required }
     post:
-      description: Open the single local analyst session for up to eight hours. Replaces any previous session.
+      description: Open a personal session for up to eight hours. Replaces any previous session of this account.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               required: [username, password]
               properties:
-                username: { const: analyst }
+                username: { $ref: '#/components/schemas/Username' }
                 password: { type: string, format: password, writeOnly: true }
       responses:
         '204':
@@ -89,11 +99,110 @@ paths:
         '400': { description: Expected JSON credentials }
         '401': { description: Invalid credentials }
         '403': { description: Cross-origin request denied }
+        '429': { description: Another privileged action or login is in progress }
+        '503': { description: Account store unavailable }
     delete:
       security: [{ AnalystSession: [] }, {}]
       responses:
         '204': { description: Cookie cleared and matching session revoked }
         '403': { description: Cross-origin request denied }
+  /api/v2/users:
+    get:
+      description: List public account fields. Requires admin.
+      security: [{ AnalystSession: [] }]
+      responses:
+        '200':
+          description: Accounts ordered by username
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Account' } }
+        '401': { description: Sign in required }
+        '403': { description: Admin role required }
+        '503': { description: Account store unavailable }
+    post:
+      description: Create an account. Requires admin. Bootstrap is CLI only.
+      security: [{ AnalystSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewAccount' }
+      responses:
+        '204': { description: Account and audit entry committed }
+        '401': { description: Sign in required }
+        '403': { description: Access denied }
+        '409': { description: Username already exists }
+        '422': { description: Invalid account }
+        '503': { description: Account store unavailable }
+    put:
+      description: Replace roles and disabled flag by username and version. Optional password reset. Requires admin.
+      security: [{ AnalystSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountUpdate' }
+      responses:
+        '204': { description: Account and audit entry committed. Target session revoked. }
+        '401': { description: Sign in required }
+        '403': { description: Access denied }
+        '404': { description: Unknown account }
+        '409': { description: Stale version or last active administrator }
+        '422': { description: Invalid account }
+        '503': { description: Account store unavailable }
+  /api/v2/account-audit:
+    get:
+      description: Last 100 account changes. Requires admin.
+      security: [{ AnalystSession: [] }]
+      responses:
+        '200':
+          description: Changes in descending order
+          content:
+            application/json:
+              schema: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/AccountChange' } }
+        '401': { description: Sign in required }
+        '403': { description: Admin role required }
+        '503': { description: Account store unavailable }
+  /api/v2/episodes/{id}/reviews:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    get:
+      security: [{ AnalystSession: [] }]
+      responses:
+        '200':
+          description: Up to 100 committed reviews for this episode. Newest first.
+          content:
+            application/json:
+              schema: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/ReviewEntry' } }
+        '401': { description: Sign in required }
+        '503': { description: History unavailable }
+    post:
+      description: Submit a review for the displayed revision. Requires analyst. The session determines the actor.
+      security: [{ AnalystSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Review' }
+      responses:
+        '202':
+          description: Durably queued for delivery. Read the updated card or review history for confirmation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [decision_id]
+                properties:
+                  decision_id: { $ref: '#/components/schemas/Id' }
+        '401': { description: Sign in required }
+        '403': { description: Access denied }
+        '404': { description: Unknown episode }
+        '409': { description: Stale revision or unchanged or pending decision }
+        '422': { description: Invalid review }
+        '503': { description: Cannot verify permission or episode or confirm disk write }
   /api/v2/episodes:
     get:
       description: Latest revision per episode, ordered by descending change cursor.
@@ -157,6 +266,70 @@ components:
     Count: { type: integer, minimum: 0, maximum: 4294967295 }
     Measurement: { type: number, minimum: 0 }
     Counter: { type: integer, minimum: 0, maximum: 9223372036854775807 }
+    Username: { type: string, pattern: '^[a-z][a-z0-9._-]{2,31}$' }
+    Password: { type: string, format: password, writeOnly: true, minLength: 15, maxLength: 1024, description: Up to 1024 UTF-8 bytes }
+    Roles:
+      type: array
+      uniqueItems: true
+      minItems: 1
+      maxItems: 3
+      items: { enum: [viewer, analyst, admin] }
+    Account:
+      type: object
+      additionalProperties: false
+      required: [username, roles, disabled, version]
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        roles: { $ref: '#/components/schemas/Roles' }
+        disabled: { type: boolean }
+        version: { type: integer, minimum: 1 }
+    NewAccount:
+      type: object
+      additionalProperties: false
+      required: [username, roles, password]
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        roles: { $ref: '#/components/schemas/Roles' }
+        disabled: { type: boolean, default: false }
+        password: { $ref: '#/components/schemas/Password' }
+    AccountUpdate:
+      type: object
+      additionalProperties: false
+      required: [username, roles, disabled, version]
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        roles: { $ref: '#/components/schemas/Roles' }
+        disabled: { type: boolean }
+        version: { type: integer, minimum: 1 }
+        password: { $ref: '#/components/schemas/Password' }
+    AccountChange:
+      type: object
+      required: [id, changed_at, actor, username, previous, current_state, password_changed]
+      properties:
+        id: { type: integer }
+        changed_at: { type: string, format: date-time }
+        actor: { type: string }
+        username: { $ref: '#/components/schemas/Username' }
+        previous: { oneOf: [{ $ref: '#/components/schemas/Account' }, { type: 'null' }] }
+        current_state: { $ref: '#/components/schemas/Account' }
+        password_changed: { type: boolean }
+    Review:
+      type: object
+      additionalProperties: false
+      required: [revision, status]
+      properties:
+        revision: { type: integer, minimum: 1 }
+        status: { enum: [confirmed, false_positive] }
+    ReviewEntry:
+      type: object
+      required: [decision_id, episode_id, actor, previous_status, review_status, decided_at]
+      properties:
+        decision_id: { $ref: '#/components/schemas/Id' }
+        episode_id: { $ref: '#/components/schemas/Id' }
+        actor: { type: string }
+        previous_status: { enum: [null, unreviewed, confirmed, false_positive] }
+        review_status: { enum: [confirmed, false_positive] }
+        decided_at: { type: string, format: date-time }
     Heartbeat:
       type: object
       additionalProperties: false

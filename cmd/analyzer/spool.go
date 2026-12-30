@@ -20,6 +20,7 @@ type decision struct {
 	EpisodeID string `json:"episode_id"`
 	Actor     string `json:"actor"`
 	Status    string `json:"status"`
+	Previous  string `json:"previous,omitempty"`
 }
 
 type assessment struct {
@@ -65,8 +66,9 @@ const defaultLimit = 64 << 20
 var errFull = errors.New("result queue limit reached")
 
 type fileEntry struct {
-	name  string
-	bytes int64
+	reviewFor string
+	name      string
+	bytes     int64
 }
 
 type spool struct {
@@ -131,7 +133,12 @@ func (q *spool) load() error {
 		}
 		q.next = n
 		q.used += charge(info.Size())
-		q.files = append(q.files, fileEntry{name, charge(info.Size())})
+		file := fileEntry{name: name, bytes: charge(info.Size())}
+		// Recover outstanding reviews before accepting new changes to their cards.
+		if r, err := q.read(name); err == nil && r.Decision != nil {
+			file.reviewFor = r.Decision.EpisodeID
+		}
+		q.files = append(q.files, file)
 	}
 	return nil
 }
@@ -160,7 +167,11 @@ func (q *spool) enqueue(r record) error {
 		q.blocked = true
 		return err
 	}
-	q.files = append(q.files, fileEntry{name, size})
+	file := fileEntry{name: name, bytes: size}
+	if r.Decision != nil {
+		file.reviewFor = r.Decision.EpisodeID
+	}
+	q.files = append(q.files, file)
 	q.used += size
 	if q.used >= q.limit-q.limit/5 && q.used-size < q.limit-q.limit/5 {
 		log.Print("result queue at 80% capacity")

@@ -19,7 +19,28 @@ import (
 func main() {
 	addr := flag.String("listen", "127.0.0.1:8081", "local HTTP address")
 	web := flag.String("web", "build/web", "dashboard build directory when DATABASE_URL is set")
+	admin := flag.String("init-admin", "", "create the first administrator using a password from stdin, then exit")
 	flag.Parse()
+	url := os.Getenv("DATABASE_URL")
+	authURL := os.Getenv("AUTH_DATABASE_URL")
+	if authURL == "" {
+		authURL = url
+	}
+	if *admin != "" {
+		if authURL == "" {
+			log.Fatal("set DATABASE_URL or AUTH_DATABASE_URL")
+		}
+		h, err := openHistory(authURL)
+		if err != nil {
+			log.Fatal("cannot configure accounts")
+		}
+		defer h.db.Close()
+		if err := initAdmin(context.Background(), h.db, *admin, os.Getenv("API_KEY"), os.Stdin); err != nil {
+			log.Fatal(err)
+		}
+		log.Print("administrator created")
+		return
+	}
 	key := os.Getenv("API_KEY")
 	if key == "" {
 		log.Fatal("set API_KEY before starting the analyzer")
@@ -36,10 +57,9 @@ func main() {
 	defer stop()
 	a := newAnalyzer(key, os.Stdout)
 	var handler http.Handler = a
-	if url := os.Getenv("DATABASE_URL"); url != "" {
-		password := os.Getenv("ANALYST_PASSWORD")
-		if len(password) < 12 || password == key {
-			log.Fatal("set ANALYST_PASSWORD (at least 12 bytes, distinct from API_KEY)")
+	if url != "" {
+		if os.Getenv("ANALYST_PASSWORD") != "" {
+			log.Fatal("remove ANALYST_PASSWORD and initialize a personal account with -init-admin")
 		}
 		if _, err := os.Stat(filepath.Join(*web, "index.html")); err != nil {
 			log.Fatal("build dashboard with make check or set -web")
@@ -71,9 +91,17 @@ func main() {
 		if err != nil {
 			log.Fatal("cannot open result queue: ", err)
 		}
-		store := &storage{queue: q, history: h, flows: flows.db}
+		accounts := h
+		if authURL != url {
+			accounts, err = openHistory(authURL)
+			if err != nil {
+				log.Fatal("cannot configure accounts")
+			}
+			defer accounts.db.Close()
+		}
+		store := &storage{queue: q, history: h, flows: flows.db, accounts: accounts.db}
 		a.storage, a.save = store, store.save
-		ui := &dashboard{password: password, read: h.read, status: a.status}
+		ui := &dashboard{accounts: accounts.db, agentKey: key, store: store, read: h.read, status: a.status}
 		handler = ui.routes(a, *web)
 	}
 	server := &http.Server{

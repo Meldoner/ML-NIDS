@@ -7,6 +7,7 @@ toolchain go1.26.12
 require (
 	github.com/gopacket/gopacket v1.8.1
 	github.com/lib/pq v1.12.3
+	golang.org/x/crypto v0.57.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 )

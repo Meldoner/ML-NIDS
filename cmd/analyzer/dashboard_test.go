@@ -12,8 +12,15 @@ import (
 	"time"
 )
 
+func sessionDashboard() *dashboard {
+	return &dashboard{sessions: map[string]session{
+		"test":    {account{Username: "rita", Roles: []string{"viewer"}, Version: 1}, time.Now().Add(time.Hour)},
+		"expired": {account{Username: "alex", Roles: []string{"analyst"}, Version: 1}, time.Now().Add(-time.Minute)},
+	}}
+}
+
 func TestSessionBoundary(t *testing.T) {
-	d := &dashboard{password: "test analyst password"}
+	d := sessionDashboard()
 	handler := d.routes(newAnalyzer("agent", io.Discard), t.TempDir())
 	call := func(method, path, body string, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -33,33 +40,28 @@ func TestSessionBoundary(t *testing.T) {
 	}
 	call("GET", "episodes", "", nil, 401)
 	call("GET", "episodes/stream", "", nil, 401)
-	call("POST", "session", `{"username":"analyst","password":"agent"}`, nil, 401)
-	login := func() *http.Cookie {
-		w := call("POST", "session", `{"username":"analyst","password":"test analyst password"}`, nil, 204)
-		return w.Result().Cookies()[0]
-	}
-	c := login()
-	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.MaxAge <= 0 {
-		t.Fatal("missing session protections")
-	}
+	call("POST", "session", `{"username":"bad user","password":"agent"}`, nil, 401)
+	call("POST", "session", `{"roles":["admin"]}`, nil, 400)
+	c := &http.Cookie{Name: sessionName, Value: "test"}
+	call("GET", "session", "", c, 200)
+	call("GET", "users", "", c, 403)
+	call("POST", "episodes/ep/reviews", "{}", c, 403)
+	call("POST", "episodes/ep/reviews", "{}", nil, 401)
+	call("GET", "episodes", "", &http.Cookie{Name: sessionName, Value: "expired"}, 401)
 	call("POST", "traffic", "{}", c, 401)
 	call("GET", "stats", "", c, 401)
 	call("GET", "episodes?before=-1", "", c, 400)
 	call("GET", "episodes/stream?after=abc", "", c, 400)
-	other := login()
-	call("GET", "episodes", "", c, 401)
+
 	r := httptest.NewRequest("DELETE", "/api/v2/session", nil)
 	r.Header.Set("Sec-Fetch-Site", "cross-site")
-	r.AddCookie(other)
+	r.AddCookie(c)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, r)
 	if w.Code != 403 || !d.valid(r) {
 		t.Fatal("cross-origin logout accepted")
 	}
-	call("DELETE", "session", "", other, 204)
-	call("GET", "episodes", "", other, 401)
-	c = login()
-	d.expires = time.Now().Add(-time.Second)
+	call("DELETE", "session", "", c, 204)
 	call("GET", "episodes", "", c, 401)
 }
 
@@ -68,7 +70,7 @@ func TestStreamResumesPastLastEventID(t *testing.T) {
 		t.Run("last="+last, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			d := &dashboard{token: "test", expires: time.Now().Add(time.Hour)}
+			d := sessionDashboard()
 			d.read = func(_ context.Context, cursor int64, forward bool) ([]change, error) {
 				if !forward || (last == "" && cursor != 9) || (last != "" && cursor != 42) {
 					t.Fatalf("bad stream cursor %d", cursor)

@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, date, merge, time, title, type Change, type Episode, type Page } from "./episodes";
 import { Monitor, type MonitorStatus } from "./Monitor";
+import { Review, reviews } from "./Review";
 import "./style.css";
+
+const roles = {viewer: "Наблюдатель", analyst: "Аналитик", admin: "Администратор"};
+type Account = {username: string; roles: (keyof typeof roles)[]};
 
 const paths = {
   pulse: "M2 12h5l3-9 4 18 3-9h5",
@@ -38,7 +42,7 @@ function Login({onLogin}: {onLogin: () => void}) {
         const response = await fetch(api + "session", {method:"POST",
           headers: {"Content-Type":"application/json"}, body: JSON.stringify(Object.fromEntries(fields))});
         if (response.ok) return onLogin();
-        setMessage(response.status === 401 ? "Неверный логин или пароль" : "Вход недоступен. Повторите попытку.");
+        setMessage(response.status === 401 ? "Неверный логин или пароль" : response.status === 429 ? "Сервер занят. Повторите вход." : "Вход недоступен. Повторите попытку.");
       } catch { setMessage("Нет связи с анализатором"); }
       finally { setBusy(false); }
     }}>
@@ -59,7 +63,6 @@ function Login({onLogin}: {onLogin: () => void}) {
 }
 
 const severity = {low: "Низкая", medium: "Средняя", high: "Высокая"};
-const reviews = {unreviewed: "Не проверено", confirmed: "Подтверждено", false_positive: "Ложная тревога"};
 function Evidence({event: e}: {event: Episode}) {
   const p = e.evidence;
   const seconds = (p.window_ms ?? 0) / 1000;
@@ -99,7 +102,7 @@ function Evidence({event: e}: {event: Episode}) {
   }
 }
 
-function Card({event: e}: {event: Episode}) {
+function Card({event: e, canDecide}: {event: Episode; canDecide: boolean}) {
   const proof = e.evidence;
   return <article className="panel card" data-episode-id={e.episode_id} data-revision={e.revision}>
     <div className="heading">
@@ -126,6 +129,7 @@ function Card({event: e}: {event: Episode}) {
       <div><dt>Сенсор</dt><dd>{e.sensor_id}</dd></div>
       <div><dt>Оценка ML</dt><dd>{proof.partial ? "Неполное окно" : e.ml_status === "unavailable" ? "Недоступна" : e.ml_status}</dd></div>
     </dl>
+    <Review key={e.revision} episode={e} canDecide={canDecide}/>
     <details><summary>Данные эпизода</summary>
       <dl className="details">
         {e.severity && <><dt>Важность</dt><dd>{severity[e.severity]}</dd></>}
@@ -141,6 +145,7 @@ function Card({event: e}: {event: Episode}) {
 
 function App() {
   const [session, setSession] = useState<"loading" | "login" | "active" | "error">("loading");
+  const [user, setUser] = useState<Account | null>(null);
   const [items, setItems] = useState<Change[]>([]);
   const [selected, select] = useState("");
   const [query, setQuery] = useState("");
@@ -179,9 +184,15 @@ function App() {
     function signOut() {
       stream?.close();
       setItems([]); select(""); setQuery(""); setBefore(""); setError(""); setLive(false);
-      setStatus(null); setOffline(false); setSession("login");
+      setStatus(null); setOffline(false); setUser(null); setSession("login");
     }
     async function start() {
+      const me = await fetch(api + "session", {signal});
+      if (me.status === 401) return signOut();
+      if (!me.ok) throw Error();
+      const account: Account = await me.json();
+      if (signal.aborted) return;
+      setUser(account);
       const response = await fetch(api + "episodes", {signal});
       if (response.status === 401) return signOut();
       if (response.status === 503 && !signal.aborted) {
@@ -240,7 +251,7 @@ function App() {
   }
 
   if (session === "login") return <Login onLogin={() => reload(n => n+1)}/>;
-  if (session !== "active") return <main className="entrance">
+  if (session !== "active" || !user) return <main className="entrance">
     {session === "loading" ? "Загрузка…" : <div role="alert">Журнал недоступен. <button onClick={() => reload(n=>n+1)}>Повторить</button></div>}
   </main>;
 
@@ -252,7 +263,7 @@ function App() {
   const active = list.find(e => e.episode_id === selected) ?? list[0];
   return <>
     <header><div className="bar"><Brand/><span className="section">Мониторинг сети</span>
-      <span className="account"><Icon name="user"/>analyst</span>
+      <span className="account"><Icon name="user"/><div><strong>{user.username}</strong><small>{user.roles.map(role => roles[role]).join(" · ")}</small></div></span>
       <button className="exit" onClick={logout} aria-label="Выйти"><Icon name="exit"/></button>
     </div></header>
     <main className="workspace">
@@ -278,7 +289,7 @@ function App() {
             {before && <button className="more" onClick={older} disabled={paging}>{paging ? "Загрузка…" : "Загрузить ещё"}</button>}
           </div>
         </section>
-        {active ? <Card key={active.episode_id} event={active}/> :
+        {active ? <Card key={active.episode_id} event={active} canDecide={user.roles.includes("analyst")}/> :
           <section className="panel empty"><Icon name="scan"/><h2>{items.length ? "Измените запрос" : "Ожидание событий"}</h2>
             <p>{items.length ? "Поиск работает по загруженным карточкам." : "Новая тревога появится здесь автоматически."}</p></section>}
       </div>

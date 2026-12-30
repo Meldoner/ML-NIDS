@@ -28,3 +28,7 @@ check-dashboard: check
 .PHONY: check-storage
 check-storage: check
 	python -m scripts.verify_storage
+
+.PHONY: check-access
+check-access: check
+	python -m scripts.verify_access

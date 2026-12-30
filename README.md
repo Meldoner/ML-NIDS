@@ -10,17 +10,18 @@
 
 ## Журнал угроз
 
-[Локальный запуск с PostgreSQL и пример карточки](docs/experiments/dashboard.md). Панель и API обслуживает один Go-анализатор. Для просмотра нужен тестовый вход `analyst`. Без `DATABASE_URL` анализатор выводит события в NDJSON, панель выключена.
+[Локальный запуск с PostgreSQL и пример карточки](docs/experiments/dashboard.md). Панель и API обслуживает один Go-анализатор. Для входа нужен персональный аккаунт. [Создание первого администратора, добавление аналитика и проверка прав](docs/experiments/access.md). Наблюдатель читает журнал, аналитик принимает решения, администратор управляет доступом. Роли совмещаются. Без `DATABASE_URL` анализатор выводит события в NDJSON, панель выключена.
 
 В режиме с БД [очередь результатов](docs/experiments/storage.md) сохраняет тревоги при отказе PostgreSQL. Отведите для `SPOOL_DIR` отдельный каталог на постоянном томе. Панель показывает состояние сенсора и пропуски в статистике. Сроки хранения сводок, карточек и аудита составляют 7, 90 и 180 суток.
 
-Для автоматической проверки в установленном Google Chrome активируйте окружение Python 3.12 и выполните команды ниже. Сценарии используют временные БД в Docker. Для проверки отказов достаточно выполнить `make check-storage` без загрузки PCAP.
+Для автоматической проверки в установленном Google Chrome активируйте окружение Python 3.12 и выполните команды ниже. Сценарии используют временные БД в Docker. Для проверки доступа и отказов можно выполнить `make check-access check-storage` без загрузки PCAP.
 
 ```bash
 python -m pip install -r tools/dashboard-requirements.txt
 python -m scripts.captures --fetch
 make check-dashboard
 make check-storage
+make check-access
 ```
 
 ## Проверка на записи трафика
@@ -40,7 +41,7 @@ python -m scripts.verify_analyzer
 
 - [Агент](cmd/agent/main.go) и [анализатор](cmd/analyzer/main.go) собираются как две программы из одного Go-модуля.
 - Пакет `internal/traffic` [проверяет сводки](internal/traffic/validation.go) и [рассчитывает признаки](internal/traffic/interval.go). [Контракты](docs/contracts.md) описывают обмен данными между компонентами.
-- [Веб-панель](web/src/main.tsx) читает историю и получает обновления через [Server-Sent Events](cmd/analyzer/dashboard.go). [Миграция](migrations/001_episodes.sql) создаёт таблицу эпизодов.
+- [Веб-панель](web/src/main.tsx) читает историю и получает обновления через [Server-Sent Events](cmd/analyzer/dashboard.go). Новые миграции добавляют [аккаунты](migrations/004_accounts.sql) и [историю решений](migrations/005_reviews.sql).
 - [Модульные тесты Python](tests/unit/test_captures.py) проверяют подготовку данных. Команда `make check` также запускает тесты Go и [интеграционные тесты](tests/integration/test_contract.py).
 
 ## Документация

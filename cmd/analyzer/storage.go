@@ -19,6 +19,7 @@ type flowWrite struct {
 
 // History has one ordered writer. Flow summaries have a separate, lossy path.
 type storage struct {
+	accounts                                 *sql.DB
 	queue                                    *spool
 	history                                  *history
 	flows                                    *sql.DB
@@ -116,6 +117,7 @@ func (s *storage) cleanup(ctx context.Context) {
 			query string
 		}{
 			{s.history.db, "SELECT expire_history($1)"}, {s.flows, "SELECT expire_flows($1)"},
+			{s.accounts, "SELECT expire_accounts_audit($1)"},
 		} {
 			deadline, cancel := context.WithTimeout(ctx, 30*time.Second)
 			_, err := task.db.ExecContext(deadline, task.query, now)

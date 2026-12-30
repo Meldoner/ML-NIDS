@@ -12,7 +12,7 @@ import requests
 from playwright.sync_api import expect, sync_playwright
 
 from scripts import captures
-from scripts.verify_dashboard import BUILD, database, login, server
+from scripts.verify_dashboard import BUILD, bootstrap, create_analyst, database, login, server
 
 
 def connections(container, enabled):
@@ -63,12 +63,13 @@ def main():
     row, = sample["intervals"]
     sample["intervals"] = [dict(row, interval_id=str(port), dst_port=port) for port in range(1, 22)]
     report = {}
-    with (database(("001_episodes", "002_history")) as (url, history, primary),
-          database(("003_flows",)) as (flow_url, flows, secondary),
+    with (database(("001_episodes", "002_history", "005_reviews")) as (url, history, primary),
+          database(("003_flows", "004_accounts")) as (flow_url, flows, secondary),
           tempfile.TemporaryDirectory() as volume, requests.Session() as client,
           sync_playwright() as pw):
         client.trust_env = False
-        config = dict(SPOOL_DIR=volume, SPOOL_MAX_BYTES=str(5*4096), FLOW_DATABASE_URL=flow_url)
+        config = dict(SPOOL_DIR=volume, SPOOL_MAX_BYTES=str(5*4096), FLOW_DATABASE_URL=flow_url,
+                      AUTH_DATABASE_URL=flow_url)
         browser = pw.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": 1440, "height": 940})
 
@@ -91,7 +92,10 @@ def main():
         def queue_files():
             return sorted(Path(volume).glob("*.json"))
 
-        with server(url, key, password, crash=True, **config) as base:
+        admin_password = secrets.token_hex(24)
+        bootstrap(flow_url, admin_password)
+        with server(url, key, crash=True, **config) as base:
+            create_analyst(base, admin_password, password)
             login(page, base, password)
             history("ALTER TABLE episodes ADD CONSTRAINT test_rollback CHECK (payload->>'review_status' <> 'confirmed')")
             connections(primary, False)
@@ -115,19 +119,22 @@ def main():
             alert = json.loads(first.read_text())
             assert alert["alerts"][0]["episode_id"] == episode_id
             report["preview_after_reload"] = 1
-        # The analyzer was killed. Simulate future producers at the durable record boundary.
+            page.get_by_role("button", name="Подтвердить угрозу").click()
+            expect(page.locator(".review")).to_contain_text("Решение принято в очередь")
+            assert status()["queue"]["records"] == 2
+        # The analyzer was killed. Only the ML result is a synthetic queue record.
         accepted = alert["accepted_at"]
-        decision = {"id": "decision-1", "episode_id": episode_id, "actor": "analyst", "status": "confirmed"}
         score = {"id": "score-1", "sensor_id": sample["sensor_id"], "run_id": "offline", "interval_id": "21",
                  "episode_id": episode_id, "model": "lightgbm", "version": "fixture", "score": 0.8, "triggered": True}
-        for seq, payload in enumerate([{"decision": decision}, {"assessment": score}], 2):
-            (Path(volume) / f"{seq:020}.json").write_text(json.dumps({"accepted_at": accepted, **payload}))
+        (Path(volume) / f"{3:020}.json").write_text(json.dumps({"accepted_at": accepted, "assessment": score}))
         originals = {p: p.read_bytes() for p in queue_files()}
 
-        with server(url, key, password, **config) as base:
+        with server(url, key, **config) as base:
             sign_in()
             page.goto(base)
             assert status()["queue"]["records"] == 3
+            target = base + f"/api/v2/episodes/{episode_id}/reviews"
+            assert page.request.post(target, data={"revision": 1, "status": "confirmed"}).status == 409
             send("warning")
             warning = status()["queue"]
             assert warning["warning"] and not warning["blocked"]
@@ -154,7 +161,7 @@ def main():
             expect(page.get_by_role("status")).to_have_text("Подключено", timeout=10000)
             expect(page.locator(".row")).to_have_count(4)
             expect(page.get_by_text("На диске", exact=False)).to_have_count(0)
-            assert history("SELECT actor||':'||review_status FROM review_audit") == "analyst:confirmed"
+            assert history("SELECT actor||':'||previous_status||':'||review_status FROM review_audit") == "analyst:unreviewed:confirmed"
             check = ("SELECT payload->>'review_status',payload->>'revision',"
                      "payload->'assessments'->'lightgbm'->>'version' FROM episodes "
                      "WHERE payload->>'run_id'='offline'")
@@ -175,7 +182,7 @@ def main():
         # Simulate a failure after SQL commit and before unlink. Reprocess the archived IDs.
         for path, data in originals.items():
             path.write_bytes(data)
-        with server(url, key, password, **config) as base:
+        with server(url, key, **config) as base:
             sign_in()
             send("offline")
             wait(lambda: not status()["queue"]["records"])

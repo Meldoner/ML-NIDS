@@ -2,75 +2,26 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/json"
+	"database/sql"
 	"fmt"
-	"io"
 	"math"
-	"mime"
 	"net/http"
 	"strconv"
 	"sync"
 	"time"
 )
 
-const sessionName = "nids_session"
-
 type dashboard struct {
-	password string
+	accounts *sql.DB
+	agentKey string
+	store    *storage
 	status   func() monitorStatus
 	read     func(context.Context, int64, bool) ([]change, error)
 
-	// A single active test analyst until personal accounts are added.
-	mu      sync.Mutex
-	token   string
-	expires time.Time
-}
-
-func (d *dashboard) valid(r *http.Request) bool {
-	c, err := r.Cookie(sessionName)
-	if err != nil {
-		return false
-	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.token != "" && time.Now().Before(d.expires) &&
-		subtle.ConstantTimeCompare([]byte(c.Value), []byte(d.token)) == 1
-}
-
-func (d *dashboard) login(w http.ResponseWriter, r *http.Request) {
-	var input struct{ Username, Password string }
-	body := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if mediaType != "application/json" || body.Decode(&input) != nil || body.Decode(new(any)) != io.EOF {
-		http.Error(w, "expected JSON credentials", http.StatusBadRequest)
-		return
-	}
-	if input.Username != "analyst" || d.password == "" ||
-		subtle.ConstantTimeCompare([]byte(input.Password), []byte(d.password)) != 1 {
-		http.Error(w, "invalid credentials", http.StatusUnauthorized)
-		return
-	}
-	const ttl = 8 * time.Hour
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.token = rand.Text()
-	d.expires = time.Now().Add(ttl)
-	http.SetCookie(w, &http.Cookie{Name: sessionName, Value: d.token, Path: "/api/v2/",
-		HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: int(ttl.Seconds())})
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (d *dashboard) logout(w http.ResponseWriter, r *http.Request) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if c, err := r.Cookie(sessionName); err == nil && c.Value == d.token {
-		d.token = ""
-	}
-	http.SetCookie(w, &http.Cookie{Name: sessionName, Path: "/api/v2/", MaxAge: -1,
-		HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	w.WriteHeader(http.StatusNoContent)
+	actions  sync.Mutex
+	mu       sync.Mutex
+	sessions map[string]session
+	recent   map[string]reviewState
 }
 
 func (d *dashboard) routes(agent http.Handler, web string) http.Handler {
@@ -79,13 +30,25 @@ func (d *dashboard) routes(agent http.Handler, web string) http.Handler {
 	mux.Handle("GET /assets/", http.FileServer(http.Dir(web)))
 	mux.HandleFunc("POST /api/v2/session", d.login)
 	mux.HandleFunc("DELETE /api/v2/session", d.logout)
-	mux.HandleFunc("GET /api/v2/status", func(w http.ResponseWriter, r *http.Request) {
-		if !d.valid(r) {
-			http.Error(w, "sign in required", 401)
-			return
-		}
+	mux.HandleFunc("GET /api/v2/session", d.require("", func(w http.ResponseWriter, r *http.Request, a account) {
+		respond(w, 200, a)
+	}))
+	mux.HandleFunc("GET /api/v2/status", d.require("", func(w http.ResponseWriter, r *http.Request, a account) {
 		respond(w, 200, d.status())
-	})
+	}))
+	mux.HandleFunc("GET /api/v2/users", d.require("admin", func(w http.ResponseWriter, r *http.Request, a account) {
+		listJSON(w, r, d.accounts, "SELECT username,roles,disabled,version FROM accounts ORDER BY username")
+	}))
+	mux.HandleFunc("POST /api/v2/users", d.require("admin", d.changeAccount))
+	mux.HandleFunc("PUT /api/v2/users", d.require("admin", d.changeAccount))
+	mux.HandleFunc("GET /api/v2/account-audit", d.require("admin", func(w http.ResponseWriter, r *http.Request, a account) {
+		listJSON(w, r, d.accounts, "SELECT id,changed_at,actor,username,previous,current_state,password_changed FROM account_audit ORDER BY id DESC LIMIT 100")
+	}))
+	mux.HandleFunc("POST /api/v2/episodes/{id}/reviews", d.require("analyst", d.submitReview))
+	mux.HandleFunc("GET /api/v2/episodes/{id}/reviews", d.require("", func(w http.ResponseWriter, r *http.Request, a account) {
+		listJSON(w, r, d.store.history.db, `SELECT decision_id,episode_id,actor,previous_status,review_status,decided_at
+            FROM review_audit WHERE episode_id=$1 ORDER BY decided_at DESC,decision_id DESC LIMIT 100`, r.PathValue("id"))
+	}))
 	mux.HandleFunc("GET /api/v2/episodes", d.episodes)
 	mux.HandleFunc("GET /api/v2/episodes/stream", d.episodes)
 	mux.Handle("/", agent)
@@ -127,6 +90,7 @@ func (d *dashboard) episodes(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "history unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	d.remember(items)
 	respond(w, 200, map[string]any{"items": items[:min(pageSize, len(items))], "has_more": len(items) > pageSize})
 }
 
@@ -148,6 +112,7 @@ func (d *dashboard) stream(w http.ResponseWriter, r *http.Request, cursor int64)
 		if err != nil || !d.valid(r) {
 			return
 		}
+		d.remember(items)
 		if time.Now().After(heartbeat) {
 			if !write("retry: 1000\n: connected\n\n") {
 				return

@@ -45,6 +45,25 @@ def test_interval_and_episode():
         assert episode[field] == alert[field]
 
 
+def test_access_contract():
+    user = dict(username="operator", roles=["admin", "analyst"], version=1, disabled=False)
+    validate("Account", user)
+    validate("AccountUpdate", user)
+    validate("NewAccount", dict(username="viewer", roles=["viewer"], password="example-long-passphrase"))
+    decision = dict(revision=1, status="confirmed")
+    validate("Review", decision)
+    validate("ReviewEntry", dict(actor="operator", decided_at="2026-12-30T12:00:00Z", episode_id="ep",
+                                 decision_id="d", previous_status="unreviewed", review_status="confirmed"))
+    for schema, invalid in [
+        ("Roles", []), ("Roles", ["admin", "admin"]), ("Roles", ["root"]),
+        ("Account", dict(user, password="example-long-passphrase")),
+        ("Review", dict(decision, actor="someone")), ("Review", dict(decision, revision=0)),
+        ("Review", dict(decision, status="unreviewed")),
+    ]:
+        with pytest.raises(ValidationError):
+            validate(schema, invalid)
+
+
 def test_monitoring_contract():
     pulse = dict(sensor_id="edge", run_id="run", state="live", packets=12, drops=0, unconfirmed_intervals=0)
     validate("Heartbeat", pulse)

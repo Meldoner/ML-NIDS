@@ -13,7 +13,10 @@ participant "Сервис ML" as M
 
 group Вход и история · локальный режим с PostgreSQL
     W -> G : POST session
-    G --> W : cookie аналитика
+    G -> P : проверить аккаунт
+    G --> W : cookie личного сеанса
+    W -> G : GET session
+    G --> W : имя и роли
     W -> G : GET episodes
     G -> P : 50 последних изменений
     P --> G : текущие версии карточек

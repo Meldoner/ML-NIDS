@@ -1,0 +1,77 @@
+{
+  "matrix": [
+    {
+      "roles": [
+        "viewer"
+      ],
+      "read": 200,
+      "review": 403,
+      "users": 403
+    },
+    {
+      "roles": [
+        "analyst"
+      ],
+      "read": 200,
+      "review": 202,
+      "users": 403
+    },
+    {
+      "roles": [
+        "viewer",
+        "analyst"
+      ],
+      "read": 200,
+      "review": 202,
+      "users": 403
+    },
+    {
+      "roles": [
+        "admin"
+      ],
+      "read": 200,
+      "review": 403,
+      "users": 200
+    },
+    {
+      "roles": [
+        "viewer",
+        "admin"
+      ],
+      "read": 200,
+      "review": 403,
+      "users": 200
+    },
+    {
+      "roles": [
+        "analyst",
+        "admin"
+      ],
+      "read": 200,
+      "review": 202,
+      "users": 200
+    },
+    {
+      "roles": [
+        "viewer",
+        "analyst",
+        "admin"
+      ],
+      "read": 200,
+      "review": 202,
+      "users": 200
+    }
+  ],
+  "simultaneous_reviews": [
+    202,
+    409
+  ],
+  "decisions_before_browser": 4,
+  "account_audit": 11,
+  "unverified_decisions_queued": 0,
+  "browser": "159.0.8154.112",
+  "decisions_after_restart": 5,
+  "account_audit_after_restart": 12,
+  "postgresql": "17.12",
+  "checked_utc": "2026-12-30T16:38:22+00:00"
+}

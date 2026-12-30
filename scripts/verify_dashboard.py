@@ -4,12 +4,13 @@ import json
 import os
 import secrets
 import subprocess
-import time
 import tempfile
+import time
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
+import requests
 from playwright.sync_api import expect, sync_playwright
 
 from scripts import captures
@@ -19,7 +20,7 @@ IMAGE = "postgres:17-alpine"
 
 
 @contextmanager
-def database(migrations=("001_episodes", "002_history", "003_flows")):
+def database(migrations=("001_episodes", "002_history", "003_flows", "004_accounts", "005_reviews")):
     password = secrets.token_hex(24)
     container = subprocess.check_output(
         ["docker", "run", "-d", "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD", IMAGE],
@@ -49,12 +50,30 @@ def database(migrations=("001_episodes", "002_history", "003_flows")):
         subprocess.run(["docker", "rm", "-fv", container], check=True, stdout=subprocess.DEVNULL)
 
 
+def bootstrap(url, password, username="operator", *, check=True):
+    return subprocess.run(
+        [BUILD / "ml-nids-analyzer", "-init-admin", username],
+        env={"DATABASE_URL": url}, input=password + "\n", text=True, capture_output=True,
+        check=check, timeout=15,
+    )
+
+
+def create_analyst(base, admin_password, password):
+    with requests.Session() as client:
+        client.trust_env = False
+        r = client.post(base + "/api/v2/session", json=dict(username="operator", password=admin_password), timeout=5)
+        assert r.status_code == 204, r.text
+        r = client.post(base + "/api/v2/users", json=dict(username="analyst", roles=["analyst"],
+                                                         password=password), timeout=5)
+        assert r.status_code == 204, r.text
+
+
 @contextmanager
-def server(url, key, password, *, crash=False, **settings):
+def server(url, key, *, crash=False, **settings):
     temp = tempfile.TemporaryDirectory()
     proc = subprocess.Popen(
         [BUILD / "ml-nids-analyzer", "-listen", "127.0.0.1:0", "-web", BUILD / "web"],
-        env={"API_KEY": key, "ANALYST_PASSWORD": password, "DATABASE_URL": url, "SPOOL_DIR": temp.name, **settings},
+        env={"API_KEY": key, "DATABASE_URL": url, "SPOOL_DIR": temp.name, **settings},
         stderr=subprocess.PIPE, text=True,
     )
     try:
@@ -74,9 +93,9 @@ def server(url, key, password, *, crash=False, **settings):
             raise RuntimeError(errors)
 
 
-def login(page, base, password):
+def login(page, base, password, username="analyst"):
     page.goto(base)
-    page.get_by_label("Логин").fill("analyst")
+    page.get_by_label("Логин").fill(username)
     page.get_by_label("Пароль", exact=True).fill(password)
     page.get_by_role("button", name="Войти").click()
     expect(page.get_by_role("status")).to_have_text("Подключено")
@@ -117,7 +136,10 @@ def main():
             }
         }).observe(document, {subtree: true, childList: true})""")
         card = page.locator("[data-episode-id]")
-        with server(url, key, password) as base:
+        admin_password = secrets.token_hex(24)
+        bootstrap(url, admin_password)
+        with server(url, key) as base:
+            create_analyst(base, admin_password, password)
             login(page, base, password)
             expect(card).to_have_count(0)
             # Several rules can fire in the first batch. Measure only the original scan.
@@ -191,7 +213,7 @@ def main():
             expect(page.get_by_label("Логин")).to_be_visible()
             assert page.request.get(base + "/api/v2/episodes").status == 401
 
-        with server(url, key, password) as base:
+        with server(url, key) as base:
             replay(base, 0)
             login(page, base, password)
             expect(page.locator(".row")).to_have_count(total)

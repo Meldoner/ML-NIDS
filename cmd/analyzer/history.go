@@ -34,12 +34,14 @@ func (h *history) apply(ctx context.Context, r record) error {
 	if d := r.Decision; d != nil {
 		_, err := h.db.ExecContext(ctx, `
 			WITH accepted AS (
-				INSERT INTO review_audit(decision_id,episode_id,actor,review_status,decided_at)
-				VALUES ($1,$2,$3,$4,$5) ON CONFLICT (decision_id) DO NOTHING
+				INSERT INTO review_audit(decision_id,episode_id,actor,review_status,decided_at,previous_status)
+				VALUES ($1,$2,$3,$4,$5,COALESCE((SELECT payload->>'review_status' FROM episodes
+                    WHERE payload->>'episode_id'=$2),NULLIF($6,'')))
+                ON CONFLICT (decision_id) DO NOTHING
 				RETURNING episode_id,review_status
 			)
 			UPDATE episodes SET payload=payload||jsonb_build_object('review_status',accepted.review_status)
-			FROM accepted WHERE payload->>'episode_id'=accepted.episode_id`, d.ID, d.EpisodeID, d.Actor, d.Status, r.AcceptedAt)
+			FROM accepted WHERE payload->>'episode_id'=accepted.episode_id`, d.ID, d.EpisodeID, d.Actor, d.Status, r.AcceptedAt, d.Previous)
 		return err
 	}
 	if m := r.Assessment; m != nil {
