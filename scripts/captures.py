@@ -78,7 +78,7 @@ def sample(row, revision, fetch):
         url = f"{MIRROR}/{revision}/pcap/{row['file']}"
         data = byte_range(url, 0, HEADER) + byte_range(url, row["offset"], row["length"])
     else:
-        raise FileNotFoundError(f"{path} missing. Run python -m scripts.captures --fetch")
+        raise FileNotFoundError(f"{path} missing. Run the capture preparation command with --fetch")
     if len(data) != HEADER + row["length"] or hashlib.sha256(data).hexdigest() != row["sha256"]:
         raise ValueError(f"SHA-256 mismatch: {path}")
     if not path.exists():

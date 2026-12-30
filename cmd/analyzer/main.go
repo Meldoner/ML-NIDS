@@ -20,7 +20,17 @@ func main() {
 	addr := flag.String("listen", "127.0.0.1:8081", "local HTTP address")
 	web := flag.String("web", "build/web", "dashboard build directory when DATABASE_URL is set")
 	admin := flag.String("init-admin", "", "create the first administrator using a password from stdin, then exit")
+	export := flag.Bool("export-features", false, "read agent NDJSON on stdin and write model inputs on stdout")
 	flag.Parse()
+	if *export {
+		if *admin != "" {
+			log.Fatal("choose one mode")
+		}
+		if err := exportFeatures(os.Stdin, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	url := os.Getenv("DATABASE_URL")
 	authURL := os.Getenv("AUTH_DATABASE_URL")
 	if authURL == "" {

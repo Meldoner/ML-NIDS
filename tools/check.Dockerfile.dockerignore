@@ -1,6 +1,8 @@
 **
 !cmd/**/*.go
 !internal/**/*.go
+!ml/**/*.py
+!tools/training-requirements.txt
 !.github/workflows/check.yml
 !tools/check.Dockerfile
 !tools/dashboard-requirements.txt

@@ -1,6 +1,6 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит срабатывания [девяти правил](docs/experiments/go-rules.md), историю, основания тревог и статистику по источнику, цели и сервису. ML ещё не подключён.
+В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит срабатывания [девяти правил](docs/experiments/go-rules.md), историю, основания тревог и статистику по источнику, цели и сервису. Подготовлена [выборка для ML](docs/experiments/training.md). Обучение и подключение моделей остаются в плане.
 
 **Курсовая работа на Python** сохранена в ветке [`coursework-python`](https://github.com/Meldoner/ML-NIDS/tree/coursework-python) на коммите `924fe51`. В ней находятся агент Scapy, анализатор FastAPI, девять правил, Docker Compose с InfluxDB и Grafana и [инструкция запуска](https://github.com/Meldoner/ML-NIDS/blob/coursework-python/USAGE.md). [Как повторить сравнение](docs/experiments/README.md).
 
@@ -45,6 +45,18 @@ python -m scripts.verify_analyzer
 
 Последняя команда запускает анализатор с временным ключом на `127.0.0.1` и дважды передаёт одинаковые сводки. Ожидаются шесть тревог и 53 распознанных повтора. Из них одна тревога о сканировании портов, одна о дисбалансе SYN и ACK и четыре о SYN-флуде. [Методика сравнения с Python](docs/experiments/go-rules.md).
 
+## Обучающая выборка
+
+[Подготовка примеров CIC-IDS2017](docs/experiments/training.md) запускает Go-агент и режим `-export-features` того же анализатора. Для одной строки используются 22 признака потока и четыре показателя за пять секунд. Метки хранятся отдельно. После `make check` выполните в виртуальном окружении Python 3.12 следующие команды.
+
+```bash
+python -m pip install -r tools/training-requirements.txt
+PYTHONPATH=build/python python -m ml.training.prepare --fetch
+make check-training
+```
+
+Первая загрузка занимает около 271 МБ. Результат в `build/training/` содержит 10 359 примеров из пяти эпизодов разработки. [Отчёт](docs/experiments/training.json) фиксирует типы и порядок всех 26 полей, распределение классов и контрольные суммы CSV.
+
 ## Где искать код
 
 - [Агент](cmd/agent/main.go) и [анализатор](cmd/analyzer/main.go) собираются как две программы из одного Go-модуля.
@@ -56,7 +68,7 @@ python -m scripts.verify_analyzer
 
 - [План дипломного проекта](docs/plan.md) и [этапы реализации](docs/implementation-steps.md)
 - [Архитектура по arc42](docs/architecture-arc42.md), [журнал решений](docs/architecture-plan.md) и [сравнение с курсовой](docs/coursework-comparison.md)
-- [Схемы HTTP v2](contracts/openapi.yaml), [словарь 22 признаков и обмен Go с Python](docs/contracts.md)
+- [Схемы HTTP v2](contracts/openapi.yaml), [словарь признаков и обмен Go с Python](docs/contracts.md)
 - [Проверка Go-агента на пяти фрагментах](docs/experiments/go-agent.md) и [первое правило анализатора](docs/experiments/go-scan.md)
 - [Девять правил и контрольные случаи](docs/experiments/go-rules.md) и [пример карточки с контекстом](docs/experiments/dashboard-rules.png)
 

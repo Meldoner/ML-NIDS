@@ -1,0 +1,52 @@
+{
+  "mon-normal": {
+    "offset": 9058570404,
+    "length": 15029196,
+    "sha256": "31e04567f239df42e85791394bc33de55119479f2ded699bcc8d78115196219a",
+    "end": "2017-07-03T16:03:00Z",
+    "table": "Monday-WorkingHours.pcap_ISCX.csv.parquet",
+    "table_bytes": 65465382,
+    "table_sha256": "dfdcef4b8670e52af54dc4f82174834365a393473e877174cca46d17b12dfd02",
+    "label": "BENIGN"
+  },
+  "tue-ssh": {
+    "offset": 9709155044,
+    "length": 689440,
+    "sha256": "3aa23d9ee7dc1542fc69dd22caadbc54dff1878ef8e09c49c374b9562f4e588a",
+    "end": "2017-07-04T17:10:10Z",
+    "table": "Tuesday-WorkingHours.pcap_ISCX.csv.parquet",
+    "table_bytes": 52701751,
+    "table_sha256": "27e83d518cb093faefd0f883cb4df3ad8b353f150934004f28d0e7962f9f31c4",
+    "label": "SSH-Patator"
+  },
+  "wed-goldeneye": {
+    "offset": 11215220848,
+    "length": 3566464,
+    "sha256": "d9527a6788e36ce882f0385e2010cace656166e5797e492883af5a0ff7769b7f",
+    "end": "2017-07-05T14:11:45Z",
+    "table": "Wednesday-workingHours.pcap_ISCX.csv.parquet",
+    "table_bytes": 76512727,
+    "table_sha256": "d23a259820b16e1ad54f9f3b58d5727c5032d383015f90bc7c07cebbdf8a7140",
+    "label": "DoS GoldenEye"
+  },
+  "fri-scan": {
+    "offset": 6752683464,
+    "length": 1862552,
+    "sha256": "831cd69ac6bf8aec8e94aee15e9e2fb191b07d1be5e0712141f90eca95f2ad51",
+    "end": "2017-07-07T17:52:13Z",
+    "table": "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv.parquet",
+    "table_bytes": 18632427,
+    "table_sha256": "4d78cee297c27f1a9947b9384793e587a46c7a3ea89db199553dabddc9835d4a",
+    "label": "PortScan"
+  },
+  "fri-ddos": {
+    "offset": 7302153888,
+    "length": 13190884,
+    "sha256": "7f208d33f99062cb15bcb94f82e2d9d2cee774614a006ba4d98024b05851d4f7",
+    "end": "2017-07-07T18:57:11Z",
+    "table": "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv.parquet",
+    "table_bytes": 23048086,
+    "table_sha256": "7c5876d52189fc01af54bad6cf23afe9f7fbc0e3ca6c3595920754f0c3ba8f66",
+    "label": "DDoS"
+  }
+}

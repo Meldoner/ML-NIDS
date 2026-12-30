@@ -1,0 +1,201 @@
+{
+  "feature_version": 2,
+  "split": "dev",
+  "window_ms": 100,
+  "rows": 10359,
+  "classes": {
+    "benign": {
+      "episodes": 1,
+      "rows": 6319
+    },
+    "brute_force": {
+      "episodes": 1,
+      "rows": 87
+    },
+    "dos": {
+      "episodes": 1,
+      "rows": 318
+    },
+    "port_scan": {
+      "episodes": 1,
+      "rows": 3479
+    },
+    "ddos": {
+      "episodes": 1,
+      "rows": 156
+    }
+  },
+  "episodes": {
+    "mon-normal": {
+      "history": 54,
+      "unmatched": 2387,
+      "selected": 6319,
+      "partial": 9
+    },
+    "tue-ssh": {
+      "history": 319,
+      "outside": 343,
+      "selected": 87,
+      "partial": 2
+    },
+    "wed-goldeneye": {
+      "history": 1776,
+      "outside": 566,
+      "selected": 318,
+      "unmatched": 11,
+      "conflicting": 3,
+      "partial": 62
+    },
+    "fri-scan": {
+      "history": 10100,
+      "outside": 3726,
+      "selected": 3479,
+      "unmatched": 28,
+      "partial": 962
+    },
+    "fri-ddos": {
+      "history": 3776,
+      "outside": 442,
+      "selected": 156,
+      "conflicting": 84,
+      "unmatched": 2,
+      "partial": 28
+    }
+  },
+  "fields": [
+    {
+      "name": "flow_duration_ms",
+      "type": "double",
+      "nonzero": 4211
+    },
+    {
+      "name": "packet_count",
+      "type": "uint32",
+      "nonzero": 10359
+    },
+    {
+      "name": "payload_bytes",
+      "type": "uint32",
+      "nonzero": 4195
+    },
+    {
+      "name": "packets_per_sec",
+      "type": "double",
+      "nonzero": 10359
+    },
+    {
+      "name": "bytes_per_sec",
+      "type": "double",
+      "nonzero": 4195
+    },
+    {
+      "name": "payload_min",
+      "type": "uint32",
+      "nonzero": 1260
+    },
+    {
+      "name": "payload_max",
+      "type": "uint32",
+      "nonzero": 4195
+    },
+    {
+      "name": "payload_mean",
+      "type": "double",
+      "nonzero": 4195
+    },
+    {
+      "name": "payload_std",
+      "type": "double",
+      "nonzero": 3125
+    },
+    {
+      "name": "iat_min_ms",
+      "type": "double",
+      "nonzero": 4118
+    },
+    {
+      "name": "iat_max_ms",
+      "type": "double",
+      "nonzero": 4211
+    },
+    {
+      "name": "iat_mean_ms",
+      "type": "double",
+      "nonzero": 4211
+    },
+    {
+      "name": "iat_std_ms",
+      "type": "double",
+      "nonzero": 2732
+    },
+    {
+      "name": "syn_count",
+      "type": "uint32",
+      "nonzero": 4421
+    },
+    {
+      "name": "syn_ack_count",
+      "type": "uint32",
+      "nonzero": 479
+    },
+    {
+      "name": "ack_count",
+      "type": "uint32",
+      "nonzero": 5757
+    },
+    {
+      "name": "fin_count",
+      "type": "uint32",
+      "nonzero": 1316
+    },
+    {
+      "name": "rst_count",
+      "type": "uint32",
+      "nonzero": 327
+    },
+    {
+      "name": "psh_count",
+      "type": "uint32",
+      "nonzero": 3586
+    },
+    {
+      "name": "urg_count",
+      "type": "uint32",
+      "nonzero": 0
+    },
+    {
+      "name": "null_flag_count",
+      "type": "uint32",
+      "nonzero": 0
+    },
+    {
+      "name": "xmas_flag_count",
+      "type": "uint32",
+      "nonzero": 0
+    },
+    {
+      "name": "source_hosts",
+      "type": "uint32",
+      "nonzero": 10359
+    },
+    {
+      "name": "source_ports",
+      "type": "uint32",
+      "nonzero": 10359
+    },
+    {
+      "name": "service_short_tcp_per_sec",
+      "type": "double",
+      "nonzero": 4928
+    },
+    {
+      "name": "target_packets",
+      "type": "uint64",
+      "nonzero": 10359
+    }
+  ],
+  "sha256": {
+    "features.csv": "0393f7671187819434f08d566e506ab91c2f525d8df72f636dba70f5de996a59",
+    "labels.csv": "b5b720458fe5d128451287886e5b87e689e3ab99482d8d6a76144e7b3a6a9d9b"
+  }
+}

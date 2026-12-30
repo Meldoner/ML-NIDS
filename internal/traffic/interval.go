@@ -8,7 +8,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const FeatureVersion = 1
+const FeatureVersion = 1 // flow measurements on the agent wire
 
 // Batch is the v2 HTTP payload. Only the interval statistics go to ML.
 type Batch struct {
@@ -54,8 +54,13 @@ func (i Interval) ModelInput(version uint32) (*nids.IntervalInput, error) {
 	if err := i.validateMeasurements(); err != nil {
 		return nil, err
 	}
+	return i.ValidatedInput(), nil
+}
+
+// ValidatedInput projects an interval already checked by Batch.Validate.
+func (i Interval) ValidatedInput() *nids.IntervalInput {
 	if i.Partial {
-		return nil, nil
+		return nil
 	}
 	f := proto.CloneOf(i.Stats.FlowFeatures)
 	seconds := float64(i.End-i.Start) / 1e6
@@ -65,5 +70,5 @@ func (i Interval) ModelInput(version uint32) (*nids.IntervalInput, error) {
 
 	return &nids.IntervalInput{
 		IntervalId: i.ID, StartUs: i.Start, EndUs: i.End, Features: f,
-	}, nil
+	}
 }

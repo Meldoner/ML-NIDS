@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	nids "github.com/Meldoner/ML-NIDS/build/go/nids/v1"
 	"github.com/Meldoner/ML-NIDS/internal/traffic"
 )
 
@@ -44,6 +45,7 @@ type analyzer struct {
 	processing   time.Duration
 	waiting      time.Duration
 	output       *json.Encoder
+	onInputs     func(*nids.PredictBatchRequest) // optional in-memory collector, no blocking I/O
 	save         func([]episode) error
 	storage      *storage
 	sensors      map[string]sensorState
@@ -156,12 +158,19 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 	}
 	a.runs[key.runKey] = state
 	state.updated = received
+	var req *nids.PredictBatchRequest
+	if a.onInputs != nil {
+		req = &nids.PredictBatchRequest{SensorId: b.SensorID, RunId: b.RunID, BatchId: b.BatchID, FeatureVersion: modelFeatureVersion}
+	}
 	for _, i := range b.Intervals {
 		a.stats.Intervals++
 		if i.Partial {
 			a.stats.Partial++
 		}
 		ctx, matches := state.observe(i)
+		if req != nil {
+			state.appendInput(req, i, ctx)
+		}
 		for _, match := range matches {
 			a.stats.Alerts++
 			event := newEpisode(b, i, ctx, match, time.Now().UnixMicro())
@@ -177,6 +186,9 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 	a.processing += time.Since(received)
 	a.waiting += wait
 	a.receivedTraffic(b, received)
+	if req != nil && len(req.Intervals) > 0 {
+		a.onInputs(req)
+	}
 	if a.storage != nil {
 		a.storage.submitFlow(b, received)
 	}

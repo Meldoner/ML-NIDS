@@ -1,0 +1,31 @@
+@startuml
+title ML-NIDS · подготовка данных для моделей
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam componentStyle rectangle
+skinparam wrapWidth 250
+artifact "PCAPNG · только dev\nSHA-256 и границы" as PCAP
+artifact "Таблица потоков CIC-IDS2017\nключи и класс" as Ref
+component "Go-агент\nинтервалы 100 мс" as A
+
+    component "Go-анализатор\nПроверка порции и повторов" as Check
+    component "Окна по времени захвата\nи девять правил" as W
+    component "Вход модели версии 2\n22 + 4 поля" as Model
+    Check --> W
+    W --> Model : готовая история\nполная сводка
+component "Python · выбор строк\nпо минуте UTC, протоколу,\nнаправлению и портам" as Join
+artifact "features.csv\n26 числовых столбцов" as X
+artifact "labels.csv\nкласс, эпизод и ID" as Y
+PCAP --> A : с предысторией
+A --> Check : сводки
+A --> Join : ключи для разметки
+Model --> Join : PredictBatchRequest
+Ref --> Join : метки
+Join --> X : числа
+Join --> Y : метка
+note bottom of Join
+  Служебные поля исключены из вектора.
+  Ответы на атаку, спорные метки
+  и предыстория исключены из обучения.
+end note
+@enduml

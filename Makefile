@@ -40,3 +40,8 @@ check-workspace: check
 .PHONY: check-monitoring
 check-monitoring: check
 	python -m scripts.verify_monitoring
+
+.PHONY: check-training
+check-training: check
+	PYTHONPATH=build/python python -m ml.training.prepare
+	diff -u docs/experiments/training.json build/training/report.json

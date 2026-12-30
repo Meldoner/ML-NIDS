@@ -19,6 +19,8 @@ type observation struct {
 	at                int64
 	src               string
 	packets, syn, ack uint32
+	srcPort           uint16
+	closed            *serviceKey
 }
 
 type source struct {
@@ -48,9 +50,12 @@ type windows struct {
 	bySource  map[string]*source
 	byTarget  map[string]*target
 	byService map[serviceKey]*target
+	opened    map[tcpPair]int64
+	closed    map[serviceKey]int
+	readyAt   int64
 }
 
-// A snapshot, not an extension of the v1 model's 22 features.
+// Snapshot at the current interval. Only selected counts go into the ML input.
 type windowStats struct {
 	WindowMS       int    `json:"window_ms"`
 	SourcePackets  uint64 `json:"source_packets"`
@@ -95,6 +100,12 @@ func (w *windows) expire(now int64) {
 		o := w.active[w.short]
 		s := w.bySource[o.src]
 		s.syn1 -= uint64(o.syn)
+		if o.syn > 0 {
+			key := o.pair()
+			if w.opened[key] == o.at {
+				delete(w.opened, key)
+			}
+		}
 		switch o.protocol {
 		case "UDP":
 			s.udp1 -= uint64(o.packets)
@@ -108,6 +119,9 @@ func (w *windows) expire(now int64) {
 		w.active[0] = observation{}
 		w.active = w.active[1:]
 		w.short--
+		if o.closed != nil {
+			decrement(w.closed, *o.closed)
+		}
 		removeTarget(w.byTarget, o.dst, o)
 		removeTarget(w.byService, o.serviceKey, o)
 		s := w.bySource[o.src]
@@ -137,12 +151,24 @@ func (w *windows) observe(i traffic.Interval) (windowStats, []finding) {
 		w.bySource = make(map[string]*source)
 		w.byTarget = make(map[string]*target)
 		w.byService = make(map[serviceKey]*target)
+		w.opened = make(map[tcpPair]int64)
+		w.closed = make(map[serviceKey]int)
+		w.readyAt = i.Start + windowUS + secondUS
+	}
+	// Five seconds of history, plus one second for a preceding open.
+	// Other interval widths still work for rules but are outside the ML contract.
+	if i.Partial || i.End-i.Start != modelIntervalUS || i.Start%modelIntervalUS != 0 {
+		w.readyAt = max(w.readyAt, i.End+windowUS+secondUS)
 	}
 	f := i.Stats
 	o := observation{serviceKey: serviceKey{dst: i.DstIP, protocol: i.Protocol},
 		at: i.FirstSeen, src: i.SrcIP, packets: f.GetPacketCount(), syn: f.GetSynCount(), ack: f.GetAckCount()}
 	if i.DstPort != nil {
 		o.port = *i.DstPort
+	}
+	if i.Protocol == "TCP" && i.SrcPort != nil {
+		o.srcPort = *i.SrcPort
+		o.closed = w.shortConnection(o, i)
 	}
 	w.active = append(w.active, o)
 	s := w.bySource[o.src]
