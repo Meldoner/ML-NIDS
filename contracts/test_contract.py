@@ -1,4 +1,4 @@
-"""Executable examples for the MVP API and the future Go/Python boundary."""
+"""Executable examples for the Go API and the Go/Python ML contract."""
 
 import json
 import subprocess
@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from fastapi.testclient import TestClient
 from google.protobuf.json_format import ParseDict
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 from nids.v1 import predict_pb2 as pb
@@ -24,36 +23,6 @@ def example(name):
 def validate(name, data):
     schema = {"components": API["components"], "$ref": f"#/components/schemas/{name}"}
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(data)
-
-
-def test_legacy_api(monkeypatch):
-    # Prevent writes to a developer's real database.
-    monkeypatch.setenv("INFLUXDB_TOKEN", "")
-    monkeypatch.setenv("API_KEY", "local-test-key")
-    import main as mvp
-
-    monkeypatch.setattr(mvp, "rule_engine", mvp.RuleEngine())
-    assert not mvp.influx_writer.enabled
-    client = TestClient(mvp.app)
-    health = client.get("/health")
-    assert health.status_code == 200
-    validate("Health", health.json())
-    batch = example("traffic-v1")
-    validate("LegacyBatch", batch)
-    url = "/api/v1/traffic"
-    assert client.post(url, json=batch).status_code == 401
-    headers = {"X-API-Key": "local-test-key"}
-    assert client.post(url, json={}, headers=headers).status_code == 422
-    response = client.post(url, json=batch, headers=headers)
-    assert response.status_code == 200
-    assert response.json() == {"alert_count": 0, "alerts": []}
-    assert response.headers["X-ML-Status"] == "unavailable_legacy"
-    batch["packets"][0]["syn_count"] = 51
-    batch["packets"][0]["packet_count"] = 51
-    result = client.post(url, json=batch, headers=headers).json()
-    validate("LegacyResult", result)
-    assert result["alert_count"] == len(result["alerts"])
-    assert "syn_flood" in {alert["rule"] for alert in result["alerts"]}
 
 
 def test_interval_and_episode():

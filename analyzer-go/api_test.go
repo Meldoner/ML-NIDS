@@ -63,6 +63,24 @@ func sendBatch(t *testing.T, a *analyzer, b contracts.TrafficBatch, want int) co
 	return r
 }
 
+func TestHealthAndUnsupportedLegacyRoute(t *testing.T) {
+	a := newAnalyzer("local", io.Discard)
+	w := httptest.NewRecorder()
+	a.ServeHTTP(w, httptest.NewRequest("GET", "/health", nil))
+	var health map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &health); err != nil || w.Code != 200 || health["status"] != "ok" {
+		t.Fatalf("health check failed: %d %s", w.Code, w.Body)
+	}
+
+	r := httptest.NewRequest("POST", "/api/v1/traffic", nil)
+	r.Header.Set("X-API-Key", "local")
+	w = httptest.NewRecorder()
+	a.ServeHTTP(w, r)
+	if w.Code != 404 {
+		t.Fatalf("unexpected legacy route status: %d", w.Code)
+	}
+}
+
 func TestReplayAndConflict(t *testing.T) {
 	var out bytes.Buffer
 	a := newAnalyzer("local", &out)

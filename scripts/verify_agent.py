@@ -8,11 +8,10 @@ from pathlib import Path
 
 from scapy.all import IP, TCP, UDP, ICMP, Padding, PcapReader
 
-from agent.sniffer import _packet_to_dict
-from scripts import baseline
+from scripts import captures
 
 
-AGENT = baseline.ROOT / "build/ml-nids-agent"
+AGENT = captures.ROOT / "build/ml-nids-agent"
 WINDOW_US = 100_000
 
 
@@ -49,7 +48,9 @@ def reference(path: Path):
                 size, protocol = 0, "OTHER"
             key = (at - at % WINDOW_US, ip.src, ip.dst, protocol, src_port, dst_port)
             expected[key].append((at, size))
-            old_size = _packet_to_dict(frame)["payload_size"]
+            # Re-serialize the transport payload to quantify the historical
+            # Scapy length difference without importing the coursework agent.
+            old_size = len(bytes(segment.payload)) if protocol != "OTHER" else 0
             pad = len(bytes(ip[Padding])) if Padding in ip else 0
             legacy += old_size
             padding += pad
@@ -106,18 +107,10 @@ def check(row, path, original):
 
 
 def main():
-    manifest = json.loads(baseline.MANIFEST.read_text())
-    baseline.validate(manifest["episodes"])
-    source = json.loads(baseline.MANIFEST.with_name("python-baseline.json").read_text())
-    if source["manifest_sha256"] != baseline.digest(manifest):
-        raise ValueError("The manifest changed since the baseline")
-    if hashlib.sha256((baseline.ROOT / "agent/sniffer.py").read_bytes()).hexdigest() != source["code_sha256"]["agent/sniffer.py"]:
-        raise ValueError("The coursework agent changed since the baseline")
     report = {}
-    for row in manifest["episodes"]:
-        if row["split"] == "dev":
-            path = baseline.sample(row, manifest["revision"], fetch=False)
-            report[row["episode"]] = check(row, path, source["episodes"][row["episode"]])
+    for row, revision, original in captures.development().values():
+        path = captures.sample(row, revision, fetch=False)
+        report[row["episode"]] = check(row, path, original)
     print(json.dumps(report, indent=2, sort_keys=True))
 
 

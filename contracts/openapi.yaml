@@ -2,36 +2,16 @@ openapi: 3.1.0
 info:
   title: ML-NIDS
   version: 2.0.0
-  description: The Python MVP handles v1. The local Go analyzer handles v2.
+  description: Local Go analyzer for flow intervals and detection counters.
 paths:
   /health:
     get:
       responses:
         '200':
-          description: Health of the selected service
+          description: Health of the Go analyzer
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
-  /api/v1/traffic:
-    post:
-      security: [{ AgentKey: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LegacyBatch' }
-      responses:
-        '200':
-          description: Synchronous rule verdicts. The legacy format cannot supply all ML features.
-          headers:
-            X-ML-Status:
-              required: true
-              schema: { type: string, const: unavailable_legacy }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LegacyResult' }
-        '401': { description: Invalid or absent configured key }
-        '422': { description: Invalid packet }
   /api/v2/traffic:
     post:
       description: Submit intervals in nondecreasing first_seen_us order within each sensor and run. A retry preserves the batch contents and identifiers.
@@ -75,50 +55,6 @@ components:
       properties:
         status: { const: ok }
         influx_enabled: { type: boolean }
-    LegacyBatch:
-      type: object
-      required: [packets]
-      properties:
-        packets:
-          type: array
-          items:
-            type: object
-            required: [timestamp, src_ip, dst_ip, protocol]
-            properties:
-              timestamp: { type: number, description: Unix seconds }
-              first_seen: { type: [number, 'null'] }
-              last_seen: { type: [number, 'null'] }
-              src_ip: { type: string }
-              dst_ip: { type: string }
-              src_port: { type: [integer, 'null'] }
-              dst_port: { type: [integer, 'null'] }
-              protocol: { type: string }
-              tcp_flags: { type: [string, 'null'] }
-              payload_size: { type: integer, default: 0 }
-              packet_count: { type: [integer, 'null'] }
-              payload_bytes: { type: [integer, 'null'] }
-              syn_count: { type: [integer, 'null'] }
-              ack_count: { type: [integer, 'null'] }
-    LegacyResult:
-      type: object
-      required: [alert_count, alerts]
-      properties:
-        alert_count: { type: integer, minimum: 0 }
-        alerts:
-          type: array
-          items:
-            type: object
-            required: [timestamp, rule, severity, message, metadata]
-            properties:
-              timestamp: { type: number }
-              rule: { type: string }
-              severity: { type: string }
-              message: { type: string }
-              src_ip: { type: [string, 'null'] }
-              dst_ip: { type: [string, 'null'] }
-              src_port: { type: [integer, 'null'] }
-              dst_port: { type: [integer, 'null'] }
-              metadata: { type: object }
     Id: { type: string, minLength: 1, maxLength: 128 }
     TimeUs: { type: integer, minimum: 0, maximum: 9007199254740991, description: Unix microseconds UTC }
     Port: { type: integer, minimum: 0, maximum: 65535 }

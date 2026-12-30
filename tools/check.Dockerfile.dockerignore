@@ -1,14 +1,8 @@
 **
-!agent/*.py
 !agent-go/*.go
 !analyzer-go/*.go
-!agent/requirements.txt
-!agent/ids-agent.service
 !.github/workflows/check.yml
 !tools/check.Dockerfile
-!analyzer/*.py
-!analyzer/requirements*.txt
-!analyzer/tests/*.py
 !contracts/**
 !docs/**
 !proto/**
@@ -21,9 +15,7 @@
 !web/src/**
 !Makefile
 !README.md
-!USAGE.md
 !LICENSE
-!docker-compose.yml
 !pytest.ini
 !go.mod
 !go.sum

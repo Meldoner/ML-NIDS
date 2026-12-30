@@ -12,9 +12,7 @@ RUN python -c "import urllib.request; urllib.request.urlretrieve('https://repo.m
     echo "71972b58fe9208a78bbed614c806042b8404ca5f24022581d986bd9a1cc9463e  /opt/plantuml.jar" | sha256sum -c -
 WORKDIR /work
 COPY tools/requirements.lock tools/
-COPY agent/requirements.txt agent/
-COPY analyzer/requirements*.txt analyzer/
-RUN pip install --no-cache-dir -r tools/requirements.lock -r agent/requirements.txt -r analyzer/requirements-dev.txt && pip check
+RUN pip install --no-cache-dir -r tools/requirements.lock && pip check
 COPY --from=go-tools /usr/local/go /usr/local/go
 COPY --from=go-tools /go/bin/ /usr/local/bin/
 

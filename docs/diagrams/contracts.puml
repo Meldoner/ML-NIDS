@@ -8,10 +8,7 @@ participant "Агент" as A
 participant "Анализатор" as G
 participant "Сервис ML" as M
 participant "Веб-панель" as W
-alt Совместимость с курсовой · HTTP v1
-    A -> G : packets, Unix в секундах
-    G --> A : alerts, X-ML-Status = unavailable_legacy
-else Локальная версия Go · HTTP v2
+group Локальная версия Go · HTTP v2
     A -> G : интервалы потока, Unix в мкс
     G -> G : проверка дублей и правило port_scan
     opt Сработало правило

@@ -3,21 +3,17 @@
 import json
 import secrets
 import subprocess
-from pathlib import Path
 
 import requests
 
-from scripts import baseline
-
-
-ROOT = Path(__file__).resolve().parents[1]
+from scripts import captures
 
 
 def verify(path, sensor="dev", speed=1):
     """Use a fresh analyzer, one loopback port and an ephemeral key per test."""
     key = secrets.token_hex(24)
     analyzer = subprocess.Popen(
-        [ROOT / "build/ml-nids-analyzer", "-listen", "127.0.0.1:0"],
+        [captures.ROOT / "build/ml-nids-analyzer", "-listen", "127.0.0.1:0"],
         env={"API_KEY": key}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
     try:
@@ -30,7 +26,7 @@ def verify(path, sensor="dev", speed=1):
         reports = []
         for _ in range(2):
             result = subprocess.run(
-                [ROOT / "build/ml-nids-agent", "-pcap", path, "-sensor-id", sensor,
+                [captures.ROOT / "build/ml-nids-agent", "-pcap", path, "-sensor-id", sensor,
                  "-run-id", path.stem, "-speed", str(speed), "-post"],
                 env=env, capture_output=True, timeout=30,
             )
@@ -58,15 +54,13 @@ def verify(path, sensor="dev", speed=1):
 
 
 def main():
-    manifest = json.loads(baseline.MANIFEST.read_text())
-    row = next(r for r in manifest["episodes"] if r["episode"] == "fri-scan" and r["split"] == "dev")
-    path = baseline.sample(row, manifest["revision"], fetch=False)
+    row, revision, original = captures.development()["fri-scan"]
+    path = captures.sample(row, revision, fetch=False)
     report = verify(path)
     if len(report["episodes"]) != 1:
         raise ValueError("expected exactly one alert after both deliveries")
     event = report["episodes"][0]
-    reference = json.loads(baseline.MANIFEST.with_name("python-baseline.json").read_text())
-    alert = reference["episodes"]["fri-scan"]["first_port_scan"]
+    alert = original["first_port_scan"]
     if (event["rule"], event["port_count"], event["src_ip"], event["dst_ip"]) != (
         alert["rule"], alert["metadata"]["port_count"], alert["src_ip"], alert["dst_ip"]
     ):

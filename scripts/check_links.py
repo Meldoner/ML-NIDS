@@ -8,7 +8,7 @@ from urllib.parse import unquote, urlsplit
 def main():
     failed = []
     count = 0
-    for doc in (Path("README.md"), Path("USAGE.md"), *Path("docs").rglob("*.md")):
+    for doc in (Path("README.md"), *Path("docs").rglob("*.md")):
         fenced = False
         for line_num, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), 1):
             if line.startswith("```"):
