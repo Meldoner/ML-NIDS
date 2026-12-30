@@ -57,7 +57,47 @@ function Login({onLogin}: {onLogin: () => void}) {
   </main>;
 }
 
+const severity = {low: "Низкая", medium: "Средняя", high: "Высокая"};
 const reviews = {unreviewed: "Не проверено", confirmed: "Подтверждено", false_positive: "Ложная тревога"};
+function Evidence({event: e}: {event: Episode}) {
+  const p = e.evidence;
+  const seconds = (p.window_ms ?? 0) / 1000;
+  switch (e.rule) {
+    case "port_scan": {
+      const ports = p.ports ?? [];
+      return <>
+        <p>Число разных портов за {seconds} с достигло <b>{e.port_count}</b>.
+          Правило срабатывает, когда их больше {p.threshold}.</p>
+        <div className="ports">{ports.map(port =>
+          <code className={port === e.dst_port ? "trigger" : ""} key={port}>{port}</code>)}</div>
+        <div className="legend">Порт срабатывания · {e.dst_port}</div>
+        {ports.length < (e.port_count ?? 0) && <p>Показаны первые {ports.length} номеров по возрастанию.</p>}
+        <p className="muted">Учитываются порты всех узлов назначения. Сверху показан узел, на котором сработало правило.</p>
+      </>;
+    }
+    case "horizontal_scan":
+    case "multi_target_scan":
+      return <p>Число разных узлов назначения за {seconds} с достигло <b>{p.value}</b>.
+        Порог — больше {p.threshold} узлов {e.rule === "horizontal_scan" ? "на порту " + e.dst_port : "на любых портах"}.</p>;
+    case "syn_ack_imbalance":
+      return <p>За {seconds} с зафиксировано <b>{p.value} SYN</b> и <b>{p.ack_count} ACK</b>.
+        Правило требует не менее {p.threshold} SYN и отношение ACK к SYN не выше {(p.max_ack_ratio ?? 0)*100}%.</p>;
+    case "tcp_flag_anomaly":
+      return <p>Пакеты с подозрительными флагами в одном интервале.
+        Без флагов — <b>{p.null_flag_count ?? 0}</b>, только FIN — <b>{p.fin_only_count ?? 0}</b>,
+        XMAS — <b>{p.xmas_flag_count ?? 0}</b>.</p>;
+    case "large_icmp":
+      return <p>Максимальная полезная нагрузка пакета ICMP — <b>{p.value} байт</b>. Порог — {p.threshold} байт.</p>;
+    case "syn_flood":
+    case "udp_flood":
+    case "icmp_flood":
+      return <p>За {seconds} с от источника поступило <b>{p.value}</b> пакетов {e.rule === "syn_flood" ? "SYN без ACK" : p.protocol}.
+        Правило срабатывает, когда их больше {p.threshold}.</p>;
+    default:
+      return <p>Правило {e.rule}</p>;
+  }
+}
+
 function Card({event: e}: {event: Episode}) {
   const proof = e.evidence;
   return <article className="panel card" data-episode-id={e.episode_id} data-revision={e.revision}>
@@ -69,16 +109,17 @@ function Card({event: e}: {event: Episode}) {
     <div className="route">
       <div><span><Icon name="host"/>Источник</span><strong>{e.src_ip}</strong></div>
       <div className="direction">{proof.protocol}<Icon name="arrow"/></div>
-      <div><span><Icon name="server"/>Назначение</span><strong>{e.dst_ip}<em>:{e.dst_port}</em></strong></div>
+      <div><span><Icon name="server"/>Назначение</span><strong>{e.dst_ip}{e.dst_port != null && <em>:{e.dst_port}</em>}</strong></div>
     </div>
     <h3>Основание тревоги</h3>
-    <p>Число разных портов за {proof.window_ms / 1000} с достигло <b>{e.port_count}</b>.
-      Правило срабатывает, когда их больше {proof.threshold}.</p>
-    <div className="ports">{proof.ports.map(port =>
-      <code className={port === e.dst_port ? "trigger" : ""} key={port}>{port}</code>)}</div>
-    <div className="legend">Порт срабатывания · {e.dst_port}</div>
-    {proof.ports.length < e.port_count && <p>Показаны первые {proof.ports.length} номеров по возрастанию.</p>}
-    <p className="muted">Порты считаются по всем узлам назначения. Сверху показан узел, на котором сработало правило.</p>
+    <Evidence event={e}/>
+    {e.context && <details className="context"><summary>Активность за {e.context.window_ms / 1000} с</summary>
+      <dl className="details">
+        <dt>Источник</dt><dd>{e.context.source_packets} пак. · портов {e.context.source_ports} · целей TCP/UDP {e.context.source_hosts}</dd>
+        <dt>Назначение</dt><dd>{e.context.target_packets} пак. · источников {e.context.target_sources}</dd>
+        <dt>Сервис</dt><dd>{e.context.service_packets} пак. · источников {e.context.service_sources}</dd>
+      </dl>
+    </details>}
     <dl className="facts">
       <div><dt>Правило</dt><dd><code>{e.rule}</code></dd></div>
       <div><dt>Сенсор</dt><dd>{e.sensor_id}</dd></div>
@@ -86,6 +127,7 @@ function Card({event: e}: {event: Episode}) {
     </dl>
     <details><summary>Данные эпизода</summary>
       <dl className="details">
+        {e.severity && <><dt>Важность</dt><dd>{severity[e.severity]}</dd></>}
         <dt>ID эпизода</dt><dd>{e.episode_id}</dd><dt>Версия</dt><dd>{e.revision}</dd>
         <dt>Прогон</dt><dd>{e.run_id}</dd><dt>Порция</dt><dd>{e.batch_id}</dd>
         <dt>Интервалы</dt><dd>{e.interval_ids.join(", ")}</dd>

@@ -104,6 +104,7 @@ header { background: #101f36; color: white }
 .ports .trigger { background: #fff0e4; border-color: #eea777; color: #a63e06; font-weight: 700 }
 .legend { gap: 7px; font-size: 13px }
 .legend::before { background: #e7732e }
+.context { margin-top: 16px }
 .facts { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; border-block: 1px solid var(--line); padding: 18px 0; margin: 22px 0 16px }
 dd { font-weight: 550; overflow-wrap: anywhere; min-width: 0; margin-top: 4px }
 summary { color: var(--blue); cursor: pointer; font-weight: 600; font-size: 14px }

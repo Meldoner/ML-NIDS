@@ -1,0 +1,158 @@
+{
+  "dev": {
+    "fri-ddos": {
+      "by_rule": {
+        "port_scan": 2,
+        "syn_flood": 1
+      },
+      "delta_us_vs_legacy": [
+        {
+          "go_minus_python_us": -4,
+          "rule": "port_scan"
+        },
+        {
+          "go_minus_python_us": -61109,
+          "rule": "port_scan"
+        },
+        {
+          "go_minus_python_us": -9989,
+          "rule": "syn_flood"
+        }
+      ],
+      "duplicate_batches": 10,
+      "intervals": 712,
+      "only_go_v2": [],
+      "only_python_v2": []
+    },
+    "fri-scan": {
+      "by_rule": {
+        "port_scan": 1,
+        "syn_ack_imbalance": 1,
+        "syn_flood": 4
+      },
+      "delta_us_vs_legacy": [
+        {
+          "go_minus_python_us": 0,
+          "rule": "port_scan"
+        },
+        {
+          "go_minus_python_us": 0,
+          "rule": "syn_ack_imbalance"
+        },
+        {
+          "go_minus_python_us": 0,
+          "rule": "syn_flood"
+        },
+        {
+          "go_minus_python_us": 0,
+          "rule": "syn_flood"
+        },
+        {
+          "go_minus_python_us": 0,
+          "rule": "syn_flood"
+        },
+        {
+          "go_minus_python_us": 0,
+          "rule": "syn_flood"
+        }
+      ],
+      "duplicate_batches": 53,
+      "intervals": 8195,
+      "only_go_v2": [],
+      "only_python_v2": []
+    },
+    "mon-normal": {
+      "by_rule": {},
+      "delta_us_vs_legacy": [],
+      "duplicate_batches": 91,
+      "intervals": 206,
+      "only_go_v2": [],
+      "only_python_v2": []
+    },
+    "tue-ssh": {
+      "by_rule": {
+        "port_scan": 1
+      },
+      "delta_us_vs_legacy": [
+        {
+          "go_minus_python_us": -90925,
+          "rule": "port_scan"
+        }
+      ],
+      "duplicate_batches": 85,
+      "intervals": 432,
+      "only_go_v2": [],
+      "only_python_v2": []
+    },
+    "wed-goldeneye": {
+      "by_rule": {
+        "horizontal_scan": 1,
+        "multi_target_scan": 1,
+        "port_scan": 1
+      },
+      "delta_us_vs_legacy": [
+        {
+          "go_minus_python_us": 0,
+          "rule": "horizontal_scan"
+        },
+        {
+          "go_minus_python_us": -3,
+          "rule": "multi_target_scan"
+        },
+        {
+          "go_minus_python_us": -822,
+          "rule": "port_scan"
+        }
+      ],
+      "duplicate_batches": 50,
+      "intervals": 960,
+      "only_go_v2": [],
+      "only_python_v2": []
+    }
+  },
+  "fixture": {
+    "by_rule": {
+      "horizontal_scan": 1,
+      "icmp_flood": 1,
+      "large_icmp": 1,
+      "multi_target_scan": 1,
+      "port_scan": 1,
+      "syn_ack_imbalance": 1,
+      "syn_flood": 1,
+      "tcp_flag_anomaly": 1,
+      "udp_flood": 1
+    },
+    "duplicate_batches": 1,
+    "intervals": 57,
+    "only_go_v2": [
+      [
+        "56",
+        "tcp_flag_anomaly",
+        "medium",
+        "192.0.2.6",
+        "198.51.100.1",
+        80
+      ]
+    ],
+    "only_python_v2": [
+      [
+        "57",
+        "tcp_flag_anomaly",
+        "medium",
+        "192.0.2.7",
+        "198.51.100.1",
+        80
+      ]
+    ]
+  },
+  "uniform_udp": {
+    "by_rule": {},
+    "duplicate_batches": 15,
+    "intervals": 15,
+    "legacy_summary": [
+      "udp_flood"
+    ],
+    "only_go_v2": [],
+    "only_python_v2": []
+  }
+}

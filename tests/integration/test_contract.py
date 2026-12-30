@@ -144,3 +144,30 @@ def test_end_to_end_scan_and_duplicate_delivery(tmp_path):
     assert event["dst_port"] == event["port_count"] == 21
     assert report["analyzer"]["duplicates"] == report["analyzer"]["accepted_batches"] == 3
     assert report["analyzer"]["intervals"] == 22
+
+
+def test_all_rules_from_offline_intervals(tmp_path):
+    """Use only documentation addresses in a local capture, never send raw frames."""
+    from scripts.verify_analyzer import verify
+    from scripts.verify_rules import rule_capture
+
+    path = tmp_path / "intervals.pcap"
+    rule_capture(path)
+    events = verify(path, speed=0)["episodes"]
+    by_rule = {e["rule"]: e for e in events}
+    assert len(events) == 9
+    assert set(by_rule) == {
+        "syn_flood", "syn_ack_imbalance", "port_scan", "horizontal_scan", "multi_target_scan",
+        "udp_flood", "icmp_flood", "large_icmp", "tcp_flag_anomaly",
+    }
+    for event in events:
+        validate("LiveEpisode", event)
+        assert event["context"]["window_ms"] == 5000
+    flags = by_rule["tcp_flag_anomaly"]
+    assert flags["src_ip"] == "192.0.2.6"
+    assert all(flags["evidence"][k] == 1 for k in ("null_flag_count", "fin_only_count", "xmas_flag_count"))
+    assert by_rule["syn_ack_imbalance"]["evidence"]["ack_count"] == 0
+    assert by_rule["large_icmp"]["evidence"]["value"] == 1001
+    assert "dst_port" not in by_rule["icmp_flood"]
+    assert by_rule["icmp_flood"]["interval_ids"] == by_rule["large_icmp"]["interval_ids"]
+    assert by_rule["icmp_flood"]["episode_id"] != by_rule["large_icmp"]["episode_id"]

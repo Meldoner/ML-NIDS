@@ -5,6 +5,7 @@ import os
 import secrets
 import subprocess
 import time
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -78,6 +79,8 @@ def main():
     row, revision, reference = captures.development()["fri-scan"]
     path = captures.sample(row, revision, fetch=False)
     original = reference["first_port_scan"]
+    expected = reference["by_rule"]
+    total = sum(expected.values())
     threshold = round(original["timestamp"] * 1_000_000)
     password, key = secrets.token_hex(24), secrets.token_hex(24)
 
@@ -110,6 +113,9 @@ def main():
         with server(url, key, password) as base:
             login(page, base, password)
             expect(card).to_have_count(0)
+            # Several rules can fire in the first batch. Measure only the original scan.
+            search = page.get_by_role("searchbox")
+            search.fill("port_scan")
             measurement = replay(base, 1)
             expect(card).to_have_count(1)
             episode_id = card.get_attribute("data-episode-id")
@@ -119,28 +125,43 @@ def main():
             expect(card.locator(".ports code")).to_have_count(21)
             expect(card.locator(".trigger")).to_have_text("3389")
             expect(card).to_contain_text("Недоступна")
+            page.locator(".row").click()
+            search.fill("")
+            search.blur()
+            expect(page.locator(".row")).to_have_count(total)
             page.screenshot(path=BUILD / "dashboard.png", full_page=True)
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.screenshot(path=BUILD / "dashboard-mobile.png", full_page=True)
             page.set_viewport_size({"width": 1440, "height": 940})
             snapshot = page.request.get(base + "/api/v2/episodes").json()["items"]
-            assert len(snapshot) == 1
-            event = snapshot[0]["episode"]
+            assert Counter(item["episode"]["rule"] for item in snapshot) == expected
+            ids = {item["episode"]["episode_id"] for item in snapshot}
+            assert len(ids) == total
+            event, = (item["episode"] for item in snapshot if item["episode"]["rule"] == "port_scan")
+            page.get_by_role("button", name="Дисбаланс SYN и ACK").click()
+            expect(card).to_contain_text("50 SYN и 0 ACK")
+            page.get_by_text("Активность за 5 с").click()
+            expect(card).to_contain_text("источников")
+            page.screenshot(path=BUILD / "dashboard-rules.png", full_page=True)
+            page.get_by_role("button", name="SYN-флуд").first.click()
+            expect(card).to_contain_text("SYN без ACK")
+            page.get_by_role("button", name="Сканирование портов").click()
             assert event["episode_id"] == episode_id and event["first_seen_us"] == threshold
             assert event["ml_status"] == "unavailable" and event["revision"] == 1
             assert all(event[k] == original[k] for k in ("rule", "src_ip", "dst_ip", "dst_port"))
             assert event["port_count"] == original["metadata"]["port_count"]
             replay(base, 0)
             stats = page.request.get(base + "/api/v2/stats", headers={"X-API-Key": key}).json()
-            assert stats["duplicates"] == stats["accepted_batches"] == 53 and stats["alerts"] == 1
+            assert stats["duplicates"] == stats["accepted_batches"] == 53 and stats["alerts"] == total
             # Only the disposable container is mutated. Disconnect the stream
             # and revise the row while the client is reconnecting.
             sql("ALTER TABLE episodes RENAME TO offline_episodes;")
             expect(page.get_by_role("status")).to_have_text("Подключение…")
             sql("""BEGIN;
                 ALTER TABLE offline_episodes RENAME TO episodes;
-                UPDATE episodes SET payload = payload || '{"review_status":"confirmed"}'::jsonb;
+                UPDATE episodes SET payload = payload || '{"review_status":"confirmed"}'::jsonb
+                WHERE payload->>'rule' = 'port_scan';
                 COMMIT;""")
             expect(card).to_have_attribute("data-revision", "2", timeout=10000)
             expect(card).to_contain_text("Подтверждено")
@@ -150,7 +171,7 @@ def main():
             page.reload()
             expect(card).to_have_attribute("data-episode-id", episode_id)
             expect(card).to_have_attribute("data-revision", "2")
-            expect(page.locator(".row")).to_have_count(1)
+            expect(page.locator(".row")).to_have_count(total)
             page.get_by_role("button", name="Выйти").click()
             expect(page.get_by_label("Логин")).to_be_visible()
             assert page.request.get(base + "/api/v2/episodes").status == 401
@@ -158,21 +179,22 @@ def main():
         with server(url, key, password) as base:
             replay(base, 0)
             login(page, base, password)
-            expect(page.locator(".row")).to_have_count(1)
+            expect(page.locator(".row")).to_have_count(total)
             expect(card).to_have_attribute("data-episode-id", episode_id)
             current_revision = int(card.get_attribute("data-revision"))
             count = int(sql("SELECT count(*) FROM episodes;"))
-            assert current_revision == 2 and count == 1
+            assert current_revision == 2 and count == total
+            assert set(sql("SELECT payload->>'episode_id' FROM episodes;").splitlines()) == ids
             # Additional fixtures only after checking the measured run in isolation.
             sql("""INSERT INTO episodes(payload)
                 SELECT payload || jsonb_build_object('episode_id', 'test-' || n, 'run_id', 'page-' || n)
-                FROM episodes CROSS JOIN generate_series(1, 50) n;""")
+                FROM episodes CROSS JOIN generate_series(1, 50) n WHERE payload->>'rule' = 'port_scan';""")
             page.reload()
             expect(page.locator(".row")).to_have_count(50)
             page.get_by_role("button", name="Загрузить ещё").click()
-            expect(page.locator(".row")).to_have_count(51)
+            expect(page.locator(".row")).to_have_count(50 + total)
             page.get_by_role("searchbox").fill("fri-scan")
-            expect(page.locator(".row")).to_have_count(1)
+            expect(page.locator(".row")).to_have_count(total)
             expect(card).to_have_attribute("data-episode-id", episode_id)
         assert not errors, errors
         print(json.dumps({
@@ -185,7 +207,7 @@ def main():
             "rule": event["rule"], "src_ip": event["src_ip"], "dst_ip": event["dst_ip"],
             "port_count": event["port_count"], "dst_port": event["dst_port"], "evidence": event["evidence"],
             "duplicate_batches": stats["duplicates"], "resumed_after": resumed,
-            "revision_after_reconnect": current_revision, "episodes_after_restart_and_replay": count,
+            "by_rule": expected, "revision_after_reconnect": current_revision, "episodes_after_restart_and_replay": count,
         }, indent=2))
         browser.close()
 

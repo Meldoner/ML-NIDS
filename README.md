@@ -1,6 +1,6 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит новые срабатывания `port_scan`, историю и основания тревоги. Пока перенесено одно из девяти правил. ML ещё не подключён.
+В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит срабатывания [девяти правил](docs/experiments/go-rules.md), историю, основания тревог и статистику по источнику, цели и сервису. ML ещё не подключён.
 
 **Курсовая работа на Python** сохранена в ветке [`coursework-python`](https://github.com/Meldoner/ML-NIDS/tree/coursework-python) на коммите `924fe51`. В ней находятся агент Scapy, анализатор FastAPI, девять правил, Docker Compose с InfluxDB и Grafana и [инструкция запуска](https://github.com/Meldoner/ML-NIDS/blob/coursework-python/USAGE.md). [Как повторить сравнение](docs/experiments/README.md).
 
@@ -31,7 +31,7 @@ build/ml-nids-agent -sensor-id dev -pcap data/baseline/fri-scan.pcapng -speed 10
 python -m scripts.verify_analyzer
 ```
 
-Последняя команда запускает анализатор с временным ключом на `127.0.0.1` и дважды передаёт одинаковые сводки. Ожидается одна тревога и 53 распознанных повтора. [Методика, ручной запуск и ограничения](docs/experiments/go-scan.md).
+Последняя команда запускает анализатор с временным ключом на `127.0.0.1` и дважды передаёт одинаковые сводки. Ожидаются шесть тревог и 53 распознанных повтора. Из них одна тревога о сканировании портов, одна о дисбалансе SYN и ACK и четыре о SYN-флуде. [Методика сравнения с Python](docs/experiments/go-rules.md).
 
 ## Где искать код
 
@@ -46,6 +46,7 @@ python -m scripts.verify_analyzer
 - [Архитектура по arc42](docs/architecture-arc42.md), [журнал решений](docs/architecture-plan.md) и [сравнение с курсовой](docs/coursework-comparison.md)
 - [Схемы HTTP v2](contracts/openapi.yaml), [словарь 22 признаков и обмен Go с Python](docs/contracts.md)
 - [Проверка Go-агента на пяти фрагментах](docs/experiments/go-agent.md) и [первое правило анализатора](docs/experiments/go-scan.md)
+- [Девять правил и контрольные случаи](docs/experiments/go-rules.md) и [пример карточки с контекстом](docs/experiments/dashboard-rules.png)
 
 ## Лицензия
 

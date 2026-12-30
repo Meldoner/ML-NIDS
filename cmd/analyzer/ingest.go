@@ -22,7 +22,7 @@ type receipt struct {
 	at     time.Time
 }
 type run struct {
-	scan
+	windows
 	updated time.Time
 }
 
@@ -139,7 +139,13 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 	for len(remaining) > 0 && remaining[0].at < first-windowUS {
 		remaining = remaining[1:]
 	}
-	if len(remaining)+len(b.Intervals) > 250000 {
+	active := len(remaining) + len(b.Intervals)
+	for _, other := range a.runs {
+		if other != state {
+			active += len(other.active)
+		}
+	}
+	if active > maxObservations {
 		return traffic.Receipt{}, http.StatusServiceUnavailable
 	}
 	a.runs[key.runKey] = state
@@ -149,9 +155,10 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 		if i.Partial {
 			a.stats.Partial++
 		}
-		if state.observe(i) > 0 {
+		ctx, matches := state.observe(i)
+		for _, match := range matches {
 			a.stats.Alerts++
-			event := newEpisode(b, i, state.bySource[i.SrcIP].ports, time.Now().UnixMicro())
+			event := newEpisode(b, i, ctx, match, time.Now().UnixMicro())
 			if a.save != nil {
 				a.unsaved = append(a.unsaved, event)
 			} else if err := a.output.Encode(event); err != nil {
