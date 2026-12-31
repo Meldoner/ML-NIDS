@@ -1,0 +1,430 @@
+{
+  "download_bytes": 85999543532,
+  "training": {
+    "cic-ids-2017": {
+      "repo": "bvsam/cic-ids-2017",
+      "revision": "70bac6246d99cf046186a02e1cce6883e2ffe7ea",
+      "files": {
+        "pcap/Friday-WorkingHours.pcap": {
+          "bytes": 8839309056,
+          "sha256": "beff0dcce1eebc9b2454582f4dc8ed0ba0112b2c619a710bf03af93147254cd0"
+        },
+        "pcap/Monday-WorkingHours.pcap": {
+          "bytes": 10822507416,
+          "sha256": "f6eac599358f216b074338813a1cf7be3cc4e91d116e13efc0dc71f2cca11972"
+        },
+        "pcap/Tuesday-WorkingHours.pcap": {
+          "bytes": 11048283608,
+          "sha256": "080c2250154c5a174c03660ed0f75a3858d41a27511ba716e780d7bcb1ec4c57"
+        },
+        "pcap/Wednesday-workingHours.pcap": {
+          "bytes": 13420789612,
+          "sha256": "cd2674db7559a53f24bc03be3239b315700174ccaef72d10f5edc4c1a08f6186"
+        },
+        "traffic_labels/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv.parquet": {
+          "bytes": 23048086,
+          "sha256": "7c5876d52189fc01af54bad6cf23afe9f7fbc0e3ca6c3595920754f0c3ba8f66"
+        },
+        "traffic_labels/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv.parquet": {
+          "bytes": 18632427,
+          "sha256": "4d78cee297c27f1a9947b9384793e587a46c7a3ea89db199553dabddc9835d4a"
+        },
+        "traffic_labels/Monday-WorkingHours.pcap_ISCX.csv.parquet": {
+          "bytes": 65465382,
+          "sha256": "dfdcef4b8670e52af54dc4f82174834365a393473e877174cca46d17b12dfd02"
+        },
+        "traffic_labels/Tuesday-WorkingHours.pcap_ISCX.csv.parquet": {
+          "bytes": 52701751,
+          "sha256": "27e83d518cb093faefd0f883cb4df3ad8b353f150934004f28d0e7962f9f31c4"
+        },
+        "traffic_labels/Wednesday-workingHours.pcap_ISCX.csv.parquet": {
+          "bytes": 76512727,
+          "sha256": "d23a259820b16e1ad54f9f3b58d5727c5032d383015f90bc7c07cebbdf8a7140"
+        }
+      },
+      "episodes": [
+        {
+          "id": "mon-normal",
+          "pcap": "pcap/Monday-WorkingHours.pcap",
+          "table": "traffic_labels/Monday-WorkingHours.pcap_ISCX.csv.parquet",
+          "start": "2017-07-03T00:00:00Z",
+          "end": "2017-07-03T23:59:59Z",
+          "label": "benign",
+          "expected": "BENIGN"
+        },
+        {
+          "id": "tue-ssh",
+          "pcap": "pcap/Tuesday-WorkingHours.pcap",
+          "table": "traffic_labels/Tuesday-WorkingHours.pcap_ISCX.csv.parquet",
+          "start": "2017-07-04T17:09:02Z",
+          "end": "2017-07-04T18:12:00Z",
+          "label": "brute_force",
+          "expected": "SSH-Patator",
+          "src_ip": "172.16.0.1",
+          "dst_ip": "192.168.10.50",
+          "protocol": "TCP",
+          "dst_port": 22
+        },
+        {
+          "id": "wed-slowloris",
+          "pcap": "pcap/Wednesday-workingHours.pcap",
+          "table": "traffic_labels/Wednesday-workingHours.pcap_ISCX.csv.parquet",
+          "start": "2017-07-05T12:49:00Z",
+          "end": "2017-07-05T13:05:00Z",
+          "label": "dos",
+          "expected": "DoS slowloris",
+          "src_ip": "172.16.0.1",
+          "dst_ip": "192.168.10.50",
+          "protocol": "TCP",
+          "dst_port": 80
+        },
+        {
+          "id": "wed-slowhttp",
+          "pcap": "pcap/Wednesday-workingHours.pcap",
+          "table": "traffic_labels/Wednesday-workingHours.pcap_ISCX.csv.parquet",
+          "start": "2017-07-05T13:15:38Z",
+          "end": "2017-07-05T13:37:49Z",
+          "label": "dos",
+          "expected": "DoS Slowhttptest",
+          "src_ip": "172.16.0.1",
+          "dst_ip": "192.168.10.50",
+          "protocol": "TCP",
+          "dst_port": 80
+        },
+        {
+          "id": "wed-goldeneye",
+          "pcap": "pcap/Wednesday-workingHours.pcap",
+          "table": "traffic_labels/Wednesday-workingHours.pcap_ISCX.csv.parquet",
+          "start": "2017-07-05T14:10:04Z",
+          "end": "2017-07-05T14:20:08Z",
+          "label": "dos",
+          "expected": "DoS GoldenEye",
+          "src_ip": "172.16.0.1",
+          "dst_ip": "192.168.10.50",
+          "protocol": "TCP",
+          "dst_port": 80
+        },
+        {
+          "id": "fri-scan",
+          "pcap": "pcap/Friday-WorkingHours.pcap",
+          "table": "traffic_labels/Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv.parquet",
+          "start": "2017-07-07T16:55:33Z",
+          "end": "2017-07-07T18:24:01Z",
+          "label": "port_scan",
+          "expected": "PortScan",
+          "src_ip": "172.16.0.1",
+          "dst_ip": "192.168.10.50",
+          "protocol": "TCP"
+        },
+        {
+          "id": "fri-ddos",
+          "pcap": "pcap/Friday-WorkingHours.pcap",
+          "table": "traffic_labels/Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv.parquet",
+          "start": "2017-07-07T18:56:32Z",
+          "end": "2017-07-07T19:16:12Z",
+          "label": "ddos",
+          "expected": "DDoS",
+          "src_ip": "172.16.0.1",
+          "dst_ip": "192.168.10.50",
+          "protocol": "TCP",
+          "dst_port": 80
+        }
+      ]
+    },
+    "CICIDS2018": {
+      "repo": "bencorn/CICIDS2018",
+      "revision": "8a8a0b4031c4322f2498def2a9cb8336e251903f",
+      "files": {
+        "Original_Network_Traffic_and_Log_data/Thursday-15-02-2018/pcap.zip": {
+          "member": "pcap/UCAP172.31.69.25",
+          "offset": 41161898792,
+          "bytes": 120661129,
+          "header_sha256": "a8801d3204bbfa015238ce4872e29547923d67236c69390dd8002cbe3caa67c4",
+          "uncompressed": 189153280,
+          "crc32": 3050995615
+        },
+        "Original_Network_Traffic_and_Log_data/Wednesday-21-02-2018/pcap.zip": {
+          "member": "pcap/UCAP172.31.69.28 part 2",
+          "offset": 53197318603,
+          "bytes": 265136983,
+          "header_sha256": "ffe1de4cbaecfafa1b3726db6f5199b5bd61cecd8f56d57eb3eebbcd1f92b143",
+          "uncompressed": 2123980800,
+          "crc32": 2095342175
+        },
+        "Original_Network_Traffic_and_Log_data/Wednesday-28-02-2018/pcap.zip": {
+          "member": "pcap/capEC2AMAZ-O4EL3NG-172.31.69.24-part2",
+          "offset": 31695839155,
+          "bytes": 298278573,
+          "header_sha256": "14c11107610404e60e9d421251f2a68300c5bacb6dada62287e3e4e5e0139e6e",
+          "uncompressed": 347870553,
+          "crc32": 3547627704
+        }
+      },
+      "episodes": [
+        {
+          "id": "cse-goldeneye",
+          "pcap": "Original_Network_Traffic_and_Log_data/Thursday-15-02-2018/pcap.zip",
+          "start": "2018-02-15T13:28:00Z",
+          "end": "2018-02-15T14:10:00Z",
+          "label": "dos",
+          "sources": [
+            "18.219.211.138"
+          ],
+          "targets": [
+            "172.31.69.25"
+          ],
+          "dst_port": 80
+        },
+        {
+          "id": "cse-slowloris",
+          "pcap": "Original_Network_Traffic_and_Log_data/Thursday-15-02-2018/pcap.zip",
+          "start": "2018-02-15T15:01:00Z",
+          "end": "2018-02-15T15:41:00Z",
+          "label": "dos",
+          "sources": [
+            "18.217.165.70"
+          ],
+          "targets": [
+            "172.31.69.25"
+          ],
+          "dst_port": 80
+        },
+        {
+          "id": "cse-ddos",
+          "pcap": "Original_Network_Traffic_and_Log_data/Wednesday-21-02-2018/pcap.zip",
+          "start": "2018-02-21T18:12:00Z",
+          "end": "2018-02-21T18:17:00Z",
+          "label": "ddos",
+          "sources": [
+            "18.218.115.60",
+            "18.219.9.1",
+            "18.219.32.43",
+            "18.218.55.126",
+            "52.14.136.135",
+            "18.219.5.43",
+            "18.216.200.189",
+            "18.218.229.235",
+            "18.218.11.51",
+            "18.216.24.42"
+          ],
+          "targets": [
+            "172.31.69.28"
+          ],
+          "dst_port": 80
+        },
+        {
+          "id": "cse-scan",
+          "pcap": "Original_Network_Traffic_and_Log_data/Wednesday-28-02-2018/pcap.zip",
+          "start": "2018-02-28T14:46:22Z",
+          "end": "2018-02-28T18:39:00Z",
+          "label": "port_scan",
+          "sources": [
+            "172.31.69.24"
+          ],
+          "targets": [
+            "172.31.69.1",
+            "172.31.69.4",
+            "172.31.69.5",
+            "172.31.69.6",
+            "172.31.69.7",
+            "172.31.69.8",
+            "172.31.69.9",
+            "172.31.69.10",
+            "172.31.69.11",
+            "172.31.69.12",
+            "172.31.69.13",
+            "172.31.69.14",
+            "172.31.69.15",
+            "172.31.69.16",
+            "172.31.69.17",
+            "172.31.69.18",
+            "172.31.69.19",
+            "172.31.69.20",
+            "172.31.69.21",
+            "172.31.69.22",
+            "172.31.69.23"
+          ]
+        }
+      ]
+    },
+    "gazi-mqtt-2026": {
+      "repo": "gazisiber/gazi-mqtt-2026",
+      "revision": "f319e3d1da68ad521af2e4e368cfb50cddd690f8",
+      "files": {
+        "captures/general-train-tls.pcap.zst": {
+          "bytes": 1399418342,
+          "sha256": "d46713efe60d044aff569c87f9cf90fda5d8fb63efe38e2310a4e3dfc4612511"
+        },
+        "captures/thoracic-train-tls.pcap.zst": {
+          "bytes": 942443915,
+          "sha256": "959ae5bb6c473bdd7c0fb12f85f6f5b1d356680b40fda7659ee9f7aef1cf583d"
+        },
+        "data/events/general/train.parquet": {
+          "bytes": 23233,
+          "sha256": "0fee328455288efc63325d369299b79df9d683882bbe911963532bdc775c6d93"
+        },
+        "data/events/thoracic/train.parquet": {
+          "bytes": 20930,
+          "sha256": "8308fac234f3ac6500e8a1100e7dee7b01c886e92eddd231e3462f38a50d19d6"
+        },
+        "data/messages/general/train.parquet": {
+          "bytes": 71590565,
+          "sha256": "162ce7972bb017b50ed2566a12117fe361edcd2310a602b39099c26f1b6e6ae9"
+        },
+        "data/messages/thoracic/train.parquet": {
+          "bytes": 71930499,
+          "sha256": "34953c49d561047f604f9c5633cc91611b8eea981486ae239935e6de383db105"
+        },
+        "runs/general-train/run.json": {
+          "bytes": 734620,
+          "sha256": "5beb31a2b8eb97a52d49ff4eecfa92625292bb11b940528cb055ea59661cedb9"
+        },
+        "runs/thoracic-train/run.json": {
+          "bytes": 195203,
+          "sha256": "6e59e15d1fabfcd431570b6fb97f09b1ff4aea8e879b253e84e74182c90d4557"
+        }
+      },
+      "episodes": [
+        {
+          "id": "mqtt-general",
+          "network": "general",
+          "label": "brute_force"
+        },
+        {
+          "id": "mqtt-thoracic",
+          "network": "thoracic",
+          "label": "brute_force"
+        }
+      ]
+    },
+    "CIC-IoT-2023": {
+      "repo": "bencorn/CIC-IoT-2023",
+      "revision": "dac6afc7c1f6242202abf6059932e4c4d166e662",
+      "files": {
+        "PCAP/Benign_Final/BenignTraffic.pcap": {
+          "bytes": 2048000100,
+          "sha256": "549a89337f529412f2507f862d06394c95e5966b9c01aaa980511590657d1dc8"
+        },
+        "PCAP/Benign_Final/BenignTraffic1.pcap": {
+          "bytes": 2048002499,
+          "sha256": "7af057c6681e076151cc28e123a44ea6ff0e3b174d39d456ba7ccf1ac22d24c0"
+        },
+        "PCAP/Benign_Final/BenignTraffic2.pcap": {
+          "bytes": 2048001991,
+          "sha256": "ddafc1c1d3432bdde55340423196ceee79bba47b48b14179ae48d561cca341b8"
+        },
+        "PCAP/Benign_Final/BenignTraffic3.pcap": {
+          "bytes": 853841091,
+          "sha256": "af98016449742052bca87d7ac598cf6e4e4558c33480cdb665f93da7b60b6e11"
+        }
+      },
+      "episodes": [
+        {
+          "id": "BenignTraffic",
+          "pcap": "PCAP/Benign_Final/BenignTraffic.pcap",
+          "label": "benign"
+        },
+        {
+          "id": "BenignTraffic1",
+          "pcap": "PCAP/Benign_Final/BenignTraffic1.pcap",
+          "label": "benign"
+        },
+        {
+          "id": "BenignTraffic2",
+          "pcap": "PCAP/Benign_Final/BenignTraffic2.pcap",
+          "label": "benign"
+        },
+        {
+          "id": "BenignTraffic3",
+          "pcap": "PCAP/Benign_Final/BenignTraffic3.pcap",
+          "label": "benign"
+        }
+      ]
+    },
+    "agentic-pcap": {
+      "repo": "maureille/agentic-pcap",
+      "revision": "54ce8ca45a3fe2566d3b0daa54941427ab642797",
+      "files": {
+        "data/pcaps/generated_high_background/benign/run1257.pcap": {
+          "bytes": 8024874071,
+          "sha256": "ecf38fa50147905dba6367e96a03b3f6a88d7f775c89744703622e5f4608018e"
+        },
+        "data/pcaps/generated_high_background/benign/run1261.pcap": {
+          "bytes": 1281219207,
+          "sha256": "870092223dda7f11fd43fbd5c929065a311f25fc31a35b86ae6f2ecd1ceb55d2"
+        },
+        "data/pcaps/generated_high_background/benign/run1263.pcap": {
+          "bytes": 9697658251,
+          "sha256": "6f2d13018a5fcca7195a4671cbf93d868b0059da363d94926629871ebdc7c805"
+        },
+        "data/pcaps/generated_high_background/benign/run1264.pcap": {
+          "bytes": 6030255579,
+          "sha256": "a37c8d52e476300a121895d6d471b0802a605a478501defa2b84e697ed041949"
+        },
+        "data/pcaps/generated_high_background/benign/run1265.pcap": {
+          "bytes": 4714088694,
+          "sha256": "71ba245cebcb761c744e1205b223b5cfd5da96d4148d0cac647afa54db2252d0"
+        },
+        "data/pcaps/generated_high_background/benign/run1266.pcap": {
+          "bytes": 595241588,
+          "sha256": "d2c431b20e4b48b5ff63bdff1421af838d4f5704f9ab13eab7d4a2362a55d377"
+        },
+        "data/pcaps/generated_high_background/benign/run1267.pcap": {
+          "bytes": 567499288,
+          "sha256": "ae5ce28fb02193ec488a2b0eed691295905c0c8108653ae7ec36c7171f408b00"
+        }
+      },
+      "episodes": [
+        {
+          "id": "run1257",
+          "pcap": "data/pcaps/generated_high_background/benign/run1257.pcap",
+          "label": "benign"
+        },
+        {
+          "id": "run1261",
+          "pcap": "data/pcaps/generated_high_background/benign/run1261.pcap",
+          "label": "benign"
+        },
+        {
+          "id": "run1263",
+          "pcap": "data/pcaps/generated_high_background/benign/run1263.pcap",
+          "label": "benign"
+        },
+        {
+          "id": "run1264",
+          "pcap": "data/pcaps/generated_high_background/benign/run1264.pcap",
+          "label": "benign"
+        },
+        {
+          "id": "run1265",
+          "pcap": "data/pcaps/generated_high_background/benign/run1265.pcap",
+          "label": "benign"
+        },
+        {
+          "id": "run1266",
+          "pcap": "data/pcaps/generated_high_background/benign/run1266.pcap",
+          "label": "benign"
+        },
+        {
+          "id": "run1267",
+          "pcap": "data/pcaps/generated_high_background/benign/run1267.pcap",
+          "label": "benign"
+        }
+      ]
+    }
+  },
+  "extra_agentic_checks": {
+    "data/pcaps/low_background/attack/run1237.pcap": {
+      "bytes": 696501,
+      "sha256": "cd282544d103175b591f59d0a5bace81b6bc3b95350607d16497c1dc9d3569e4"
+    },
+    "data/pcaps/low_background/attack/run1239.pcap": {
+      "bytes": 6805367,
+      "sha256": "ee5b1ace181f93b2e0d867858430769e2589efc3fa1d51524412b93779e18a81"
+    },
+    "data/pcaps/low_background/attack/run1243.pcap": {
+      "bytes": 358150,
+      "sha256": "7b726a8bdf40907f98220a56c29420f1ffee5784a60ab1d8226b236e5fcc8ddb"
+    }
+  }
+}

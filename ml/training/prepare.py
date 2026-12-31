@@ -3,11 +3,12 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import subprocess
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 
 import requests
 from google.protobuf.json_format import Parse
@@ -109,31 +110,73 @@ def match(i, row, expected, lookup):
     return "selected"
 
 
-def replay(path):
-    agent = subprocess.run([BUILD / "ml-nids-agent", "-sensor-id", "dev", "-run-id", "replay",
-                            "-pcap", path, "-speed", "0"], env={}, capture_output=True, check=True)
-    stats = json.loads(agent.stderr)
-    if stats["interrupted"] or any(stats[k] for k in ("overflow", "late", "malformed", "fragments")):
-        raise ValueError(f"incomplete agent replay: {path.name}")
-    export = subprocess.run([BUILD / "ml-nids-analyzer", "-export-features"], input=agent.stdout,
-                            stdout=subprocess.PIPE, check=True)
+def aligned(batch, line):
     vectors = {}
-    for line in export.stdout.splitlines():
+    if line != b"null\n":
         request = Parse(line, pb.PredictBatchRequest())
+        if request.batch_id != batch["batch_id"]:
+            raise ValueError("unexpected batch")
         for item in request.intervals:
             if item.interval_id in vectors:
                 raise ValueError("duplicate interval")
-            key = (request.batch_id, item.start_us, item.end_us)
-            vectors[item.interval_id] = (key, features.vector(item, request.feature_version))
-    for line in agent.stdout.splitlines():
-        batch = json.loads(line)
-        for i in batch["intervals"]:
-            entry = vectors.pop(i["interval_id"], None)
-            if entry and (entry[0] != (batch["batch_id"], i["start_us"], i["end_us"]) or i["partial"]):
-                raise ValueError("feature alignment error")
-            yield i, entry[1] if entry else None
+            vectors[item.interval_id] = (item.start_us, item.end_us, features.vector(item, request.feature_version))
+    for interval in batch["intervals"]:
+        item = vectors.pop(interval["interval_id"], None)
+        if item and (item[:2] != (interval["start_us"], interval["end_us"]) or interval["partial"]):
+            raise ValueError("feature alignment error")
+        yield interval, item[2] if item else None
     if vectors:
         raise ValueError("unexpected model input")
+
+
+def replay(path, *, audit=None, start_us=0, end_us=0, select=None, include_rules=False):
+    """Replay the whole history in Go. Decode only requested batches in Python."""
+    suffix = ".exe" if os.name == "nt" else ""
+    agent = [BUILD / ("ml-nids-agent" + suffix), "-sensor-id", "dev", "-run-id", "replay",
+             "-pcap", path, "-speed", "0"]
+    if start_us or end_us:
+        agent += ["-from-us", str(start_us), "-until-us", str(end_us)]
+    analyzer = [BUILD / ("ml-nids-analyzer" + suffix), "-export-training"]
+    if include_rules:
+        analyzer.append("-include-rules")
+    # Preserve Windows' SystemRoot, but never inherit live-capture settings.
+    env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
+    count = 0
+    with TemporaryFile(dir=BUILD) as log, subprocess.Popen(
+        agent, stdout=subprocess.PIPE, stderr=log, env=env
+    ) as reader:
+        with subprocess.Popen(analyzer, stdin=reader.stdout, stdout=subprocess.PIPE, env=env) as export:
+            reader.stdout.close()
+            for line in export.stdout:
+                batch = json.loads(line)
+                if include_rules:
+                    matches = json.loads(export.stdout.readline())
+                    for interval in batch["intervals"]:
+                        interval["rules"] = matches.pop(interval["interval_id"], [])
+                    if matches:
+                        raise ValueError("rule without matching interval")
+                reply = export.stdout.readline()
+                if not reply:
+                    raise ValueError("missing feature batch")
+                count += len(batch["intervals"])
+                if select is not None and not any(select(i) for i in batch["intervals"]):
+                    continue
+                for pair in aligned(batch, reply):
+                    if select is None or select(pair[0]):
+                        yield pair
+            if export.wait():
+                raise ValueError(f"feature export failed: {path.name}")
+        status = reader.wait()
+        log.seek(0)
+        if status:
+            raise ValueError(f"agent failed: {log.read(2048).decode(errors='replace')}")
+        stats = json.load(log)
+    if stats["interrupted"] or count != stats["intervals"]:
+        raise ValueError(f"incomplete agent replay: {path.name}")
+    if audit is not None:
+        audit.update(stats)
+    elif any(stats[k] for k in ("overflow", "late", "malformed", "fragments")):
+        raise ValueError(f"incomplete agent replay: {path.name}")
 
 
 def collect(row, source, capture, table, x, y, nonzero):

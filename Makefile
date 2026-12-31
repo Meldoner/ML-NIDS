@@ -45,3 +45,8 @@ check-monitoring: check
 check-training: check
 	PYTHONPATH=build/python python -m ml.training.prepare
 	diff -u docs/experiments/training.json build/training/report.json
+
+.PHONY: windows-training
+windows-training:
+	docker build -f tools/check.Dockerfile --target windows-binaries --output type=local,dest=build/win-amd64 .
+	python3 -m scripts.pack_training

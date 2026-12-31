@@ -38,13 +38,14 @@ type report struct {
 }
 
 type stream struct {
-	pulse         func(time.Time)
-	traceAt       int64
-	width, period int64 // microseconds of observation time
-	batchSize     int
-	batch         traffic.Batch
-	write         func(*traffic.Batch) error
-	report        report
+	pulse           func(time.Time)
+	traceAt         int64
+	fromUS, untilUS int64
+	width, period   int64 // microseconds of observation time
+	batchSize       int
+	batch           traffic.Batch
+	write           func(*traffic.Batch) error
+	report          report
 
 	start, end, due int64
 	partial         bool
@@ -54,7 +55,7 @@ type stream struct {
 func newStream(c config, w io.Writer) *stream {
 	encoder := json.NewEncoder(w)
 	return &stream{
-		traceAt: c.traceAt,
+		traceAt: c.traceAt, fromUS: c.fromUS, untilUS: c.untilUS,
 		width:   int64(c.windowMS) * 1000, period: int64(c.batchSeconds * 1e6), batchSize: c.batchSize,
 		write: func(b *traffic.Batch) error { return encoder.Encode(b) },
 		batch: traffic.Batch{SensorID: c.sensor, RunID: c.run, Version: traffic.FeatureVersion},

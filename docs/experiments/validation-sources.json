@@ -1,0 +1,81 @@
+{
+  "iot23": {
+    "base_url": "https://mcfp.felk.cvut.cz/publicDatasets/IoT-23-Dataset/IndividualScenarios",
+    "files": {
+      "CTU-Honeypot-Capture-4-1/2018-10-25-14-06-32-192.168.1.132.pcap.xz": {
+        "bytes": 376840,
+        "sha256": "bc5a57306d9a5f614b09d9c0976f007667fee5b6de3427fbab094fa3084b9b64"
+      },
+      "CTU-Honeypot-Capture-5-1/2018-09-21-capture.pcap": {
+        "bytes": 381382656,
+        "sha256": "f6c2a4808a3fc3d7c01ae7656f1b341a1c7338bcd4d5a371f96280035efcbf79"
+      },
+      "CTU-Honeypot-Capture-7-1/Somfy-01/2019-07-03-15-15-47-first_start_somfy_gateway.pcap": {
+        "bytes": 2094105,
+        "sha256": "0ec756ff0e26fc6c7d985178a35206bd7bc5b8a33cc5c7a23d6bb0b103db2a2a"
+      },
+      "CTU-Honeypot-Capture-7-1/Somfy-02/2019-07-03-16-41-09-192.168.1.158.pcap": {
+        "bytes": 33104424,
+        "sha256": "2a32158374fce6635272ff8fc0ff39b88e1e759100a6384b9a2c8b14ad5dc7b6"
+      },
+      "CTU-Honeypot-Capture-7-1/Somfy-03/2019-07-04-16-41-10-192.168.1.158.pcap": {
+        "bytes": 17182720,
+        "sha256": "1096e452a9749eb915503a58f23d997649563b6d36a2184367467a77239ba247"
+      },
+      "CTU-Honeypot-Capture-7-1/Somfy-04/2019-07-05-16-41-14-192.168.1.158.pcap": {
+        "bytes": 33213386,
+        "sha256": "b7e06c6dbd9cc731b13c741cb6244a36de0f181eeb884c409704f1d5bb991738"
+      },
+      "CTU-Honeypot-Capture-7-1/Somfy-05/2019-07-06-16-41-17-192.168.1.158.pcap": {
+        "bytes": 33358852,
+        "sha256": "34727a2ce14ed4b842dd14d7aa89373f5aad6f100decc4ab11b445663087ab98"
+      },
+      "CTU-Honeypot-Capture-7-1/Somfy-06/2019-07-07-16-41-19-192.168.1.158.pcap": {
+        "bytes": 32964494,
+        "sha256": "c2ff3ec3b1c6865b225479de3aeb6017af273ce65160664bcd61a149c301534c"
+      }
+    }
+  },
+  "agentic": {
+    "data/pcaps/generated_high_background/benign/run1260.pcap": {
+      "bytes": 537982347,
+      "sha256": "da20c694a6d04c421decfc772b5939e9b892b9e0591ee3582a2ba736e720db1e"
+    },
+    "data/pcaps/generated_high_background/benign/run1262.pcap": {
+      "bytes": 1320710854,
+      "sha256": "cffa164d8ebfd99bfcdf7de0827079124e1422fa7005293cbc7fa8fb3b4cbe54"
+    },
+    "data/pcaps/low_background/attack/run1244.pcap": {
+      "bytes": 4802825,
+      "sha256": "4ebac9fdd3216a791c66c5c43adb52d73cc7e23cb51780115450b45d4dc7df4a"
+    }
+  },
+  "gynuro": {
+    "captures/gynuro-test-tls.pcap.zst": {
+      "bytes": 45327904,
+      "sha256": "49553488d4ae9be8de43fa100391122a627004056d3e9de46ae31f56452fc45f"
+    },
+    "data/events/gynuro/test.parquet": {
+      "bytes": 9322,
+      "sha256": "fb5dcc2700cc10d58d51104fd39ce38e8645a3aee1e3a64528325c2ca4b209f6"
+    },
+    "data/messages/gynuro/test.parquet": {
+      "bytes": 2180467,
+      "sha256": "f15d888014b41a37a233e4baac9df287cdebab56aa0152b4fb0c2f200c91aedb"
+    },
+    "runs/gynuro-test/run.json": {
+      "bytes": 285616,
+      "sha256": "1aaa45ab998861de898268d89775d205c5691ddec1ea8b8892ab5bcd35a125da"
+    }
+  },
+  "history": {
+    "tue-ftp": {
+      "bytes": 207124,
+      "sha256": "208135eb82adca5c29f4bc614b9287307a364c87dd03aba54649f60b9ad8cfb8"
+    },
+    "wed-hulk": {
+      "bytes": 8237348,
+      "sha256": "d88cca7272d1592a011779dd6ac810ce56a7876451d9793d8ff457d9d709e4eb"
+    }
+  }
+}

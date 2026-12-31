@@ -220,7 +220,18 @@ __marimo__/
 .streamlit/secrets.toml
 
 # ML-NIDS
+/artifacts/experiments/
+/docs/experiments/windows-results.json
+/docs/experiments/windows-results-86gb.json
+/docs/experiments/mqtt-results.json
+/docs/experiments/mqtt-analysis.json
+/docs/experiments/calibration.json
+/docs/experiments/transfer.json
+/docs/experiments/false-alerts.json
 /deploy/systemd/agent.env
 /web/node_modules/
 /data/baseline/
 /data/spool/
+/data/external/
+/data/expanded/
+/.venv313/

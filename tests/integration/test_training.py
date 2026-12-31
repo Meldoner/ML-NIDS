@@ -125,3 +125,10 @@ def test_training_outputs_keep_metadata_separate(tmp_path, monkeypatch):
     assert (folder / "features.csv").read_text().splitlines() == [
         ",".join(features.NAMES), ",".join(map(str, vector))]
     assert (folder / "labels.csv").read_text().splitlines() == ["label,episode,interval_id", "benign,example,id"]
+
+
+def test_replay_rejects_misaligned_batches():
+    batch = {"batch_id": "expected", "intervals": []}
+    with pytest.raises(ValueError, match="unexpected batch"):
+        list(prepare.aligned(batch, b'{"batch_id": "different"}'))
+    assert list(prepare.aligned(batch, b"null\n")) == []

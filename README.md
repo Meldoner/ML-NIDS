@@ -1,6 +1,6 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит срабатывания [девяти правил](docs/experiments/go-rules.md), историю, основания тревог и статистику по источнику, цели и сервису. Подготовлена [выборка для ML](docs/experiments/training.md). Обучение и подключение моделей остаются в плане.
+В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит срабатывания [девяти правил](docs/experiments/go-rules.md), историю, основания тревог и статистику по источнику, цели и сервису. Подготовлена [выборка для ML](docs/experiments/training.md). Для обучения подготовлен пакет под Windows 11 x64. Подключение моделей к анализатору остаётся в плане.
 
 **Курсовая работа на Python** сохранена в ветке [`coursework-python`](https://github.com/Meldoner/ML-NIDS/tree/coursework-python) на коммите `924fe51`. В ней находятся агент Scapy, анализатор FastAPI, девять правил, Docker Compose с InfluxDB и Grafana и [инструкция запуска](https://github.com/Meldoner/ML-NIDS/blob/coursework-python/USAGE.md). [Как повторить сравнение](docs/experiments/README.md).
 
@@ -47,7 +47,11 @@ python -m scripts.verify_analyzer
 
 ## Обучающая выборка
 
-[Подготовка примеров CIC-IDS2017](docs/experiments/training.md) запускает Go-агент и режим `-export-features` того же анализатора. Для одной строки используются 22 признака потока и четыре показателя за пять секунд. Метки хранятся отдельно. После `make check` выполните в виртуальном окружении Python 3.12 следующие команды.
+**На Windows 11 x64** нужен Python 3.13.1 x64. Распакуйте архив на диск со свободными 110 ГБ. В PowerShell команда `.\train.cmd --plan` покажет объём загрузки, `.\train.cmd` запустит [обучение на пяти источниках](docs/experiments/windows-training.md) и сохранит `build\models-86gb-mqtt.zip`. На машине разработчика с Docker, Make и Python 3 команда `make windows-training` собирает `build/ml-nids-training-win-x64-py313-86gb-mqtt.zip`. Датасеты скачиваются на Windows. Для выбора числа параллельных эпизодов используйте, например, `.\train.cmd --workers 4`.
+
+[Разбор ошибок MQTT](docs/experiments/mqtt.md) сравнивает две версии LightGBM. Для повторного обучения можно использовать сохранённые на Windows файлы из `build\expanded`. [Пороги и проверка переноса](docs/experiments/thresholds.md) описывают локальный опыт этапа 12. За 115,67 часа фоновых записей модели добавили 103 ложные карточки. На двух профилях трафика интенсивность выше лимита. Пороги записаны в локальный `build/models-calibrated.zip`. [Подробные отчёты](docs/experiments/thresholds.md#архив-отчётов) хранятся отдельно от Git. Подключение моделей к панели предстоит.
+
+[Подготовка примеров CIC-IDS2017](docs/experiments/training.md) запускает Go-агент и режим `-export-training` того же анализатора. Для одной строки используются 22 признака потока и четыре показателя за пять секунд. Метки хранятся отдельно. После `make check` выполните в виртуальном окружении Python 3.12 следующие команды.
 
 ```bash
 python -m pip install -r tools/training-requirements.txt

@@ -80,8 +80,20 @@ func (w *windows) appendInput(req *nids.PredictBatchRequest, i traffic.Interval,
 
 // Read the agent's NDJSON with no listener, credentials, or persistent state.
 // The same accept path handles ordering, duplicate batches and rule windows.
-func exportFeatures(in io.Reader, out io.Writer) error {
+func exportBatches(in io.Reader, out io.Writer, training, includeRules bool) error {
 	a := newAnalyzer("", io.Discard)
+	var matches map[string][]string
+	if includeRules {
+		matches = make(map[string][]string)
+		a.save = func(events []episode) error {
+			for _, e := range events {
+				for _, id := range e.IntervalIDs {
+					matches[id] = append(matches[id], e.Rule)
+				}
+			}
+			return nil
+		}
+	}
 	var result *nids.PredictBatchRequest
 	a.onInputs = func(r *nids.PredictBatchRequest) { result = r }
 	scanner := bufio.NewScanner(in)
@@ -98,8 +110,30 @@ func exportFeatures(in io.Reader, out io.Writer) error {
 			return fmt.Errorf("line %d: %w", line, err)
 		}
 		result = nil
-		if _, status := a.accept(b, time.Now()); status != 202 {
+		now := time.Now()
+		if training {
+			// A fast replay may cover hours in seconds. Expire receipts in capture time.
+			now = time.UnixMicro(b.Intervals[0].FirstSeen)
+		}
+		if _, status := a.accept(b, now); status != 202 {
 			return fmt.Errorf("line %d: batch rejected (%d)", line, status)
+		}
+		if training {
+			// Keep the default two-line export. Evaluation also needs rules during warm-up.
+			if _, err := fmt.Fprintf(out, "%s\n", scanner.Bytes()); err != nil {
+				return err
+			}
+			if includeRules {
+				if err := json.NewEncoder(out).Encode(matches); err != nil {
+					return err
+				}
+				clear(matches)
+			}
+			if result == nil {
+				if _, err := io.WriteString(out, "null\n"); err != nil {
+					return err
+				}
+			}
 		}
 		if result == nil {
 			continue

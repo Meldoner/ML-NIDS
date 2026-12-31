@@ -38,7 +38,7 @@ func TestModelExportMatchesHTTP(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := exportFeatures(&input, &output); err != nil {
+	if err := exportBatches(&input, &output, false, false); err != nil {
 		t.Fatal(err)
 	}
 	var exported nids.PredictBatchRequest
@@ -130,8 +130,52 @@ func TestInvalidFeatureExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, data := range [][]byte{raw, []byte("{} {}"), []byte("{")} {
-		if exportFeatures(bytes.NewReader(data), io.Discard) == nil {
+		if exportBatches(bytes.NewReader(data), io.Discard, false, false) == nil {
 			t.Fatal("accepted invalid agent input")
 		}
+	}
+}
+
+func TestTrainingPairsIncludeWarmup(t *testing.T) {
+	b := example(t, 1)
+	var input, output bytes.Buffer
+	enc := json.NewEncoder(&input)
+	b.BatchID = "warm"
+	if err := enc.Encode(b); err != nil {
+		t.Fatal(err)
+	}
+	b.BatchID = "ready"
+	b.Intervals[0] = shift(b.Intervals[0], 6*secondUS)
+	b.Intervals[0].ID = "ready"
+	if err := enc.Encode(b); err != nil {
+		t.Fatal(err)
+	}
+	if err := exportBatches(&input, &output, true, false); err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n"))
+	var req nids.PredictBatchRequest
+	if len(lines) != 4 || string(lines[1]) != "null" || protojson.Unmarshal(lines[3], &req) != nil ||
+		req.BatchId != "ready" || len(req.Intervals) != 1 || req.Intervals[0].IntervalId != "ready" {
+		t.Fatal("expected a batch and response for each input, including warm-up")
+	}
+}
+
+func TestTrainingRulesIncludeWarmupAndClearMatches(t *testing.T) {
+	b := example(t, 21)
+	var input, output bytes.Buffer
+	enc := json.NewEncoder(&input)
+	for range 2 { // An identical retry must not emit the rule twice.
+		if err := enc.Encode(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := exportBatches(&input, &output, true, true); err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n"))
+	if len(lines) != 6 || string(lines[1]) != `{"21":["port_scan"]}` || string(lines[2]) != "null" ||
+		string(lines[4]) != "{}" || string(lines[5]) != "null" {
+		t.Fatal("expected one warm-up match and no duplicate")
 	}
 }

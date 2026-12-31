@@ -21,12 +21,17 @@ func main() {
 	web := flag.String("web", "build/web", "dashboard build directory when DATABASE_URL is set")
 	admin := flag.String("init-admin", "", "create the first administrator using a password from stdin, then exit")
 	export := flag.Bool("export-features", false, "read agent NDJSON on stdin and write model inputs on stdout")
+	training := flag.Bool("export-training", false, "pair each offline batch with its model inputs")
+	rules := flag.Bool("include-rules", false, "include rule matches in the offline training export")
 	flag.Parse()
-	if *export {
-		if *admin != "" {
+	if *rules && !*training {
+		log.Fatal("-include-rules requires -export-training")
+	}
+	if *export || *training {
+		if *admin != "" || (*export && *training) {
 			log.Fatal("choose one mode")
 		}
-		if err := exportFeatures(os.Stdin, os.Stdout); err != nil {
+		if err := exportBatches(os.Stdin, os.Stdout, *training, *rules); err != nil {
 			log.Fatal(err)
 		}
 		return

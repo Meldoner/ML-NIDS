@@ -102,6 +102,12 @@ func replay(ctx context.Context, input io.Reader, speed float64, s *stream) erro
 		if !s.validTime(at) {
 			return errors.Join(fmt.Errorf("missing or unsupported timestamp at frame %d", s.report.Frames+1), s.finish())
 		}
+		if at < s.fromUS {
+			continue
+		}
+		if s.untilUS != 0 && at >= s.untilUS {
+			break
+		}
 		// Deliver due output during long quiet periods, without walking empty windows.
 		for ctx.Err() == nil {
 			next := s.due

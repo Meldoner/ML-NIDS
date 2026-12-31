@@ -29,6 +29,15 @@ RUN go mod download && go mod verify
 COPY . .
 RUN --network=none --mount=type=tmpfs,target=/spool-test,size=65536 TEST_SPOOL_TMPFS=/spool-test make verify
 
+FROM verify AS cross
+ENV GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+RUN --network=none go build -mod=readonly -trimpath -ldflags="-s -w" -o build/ml-nids-agent.exe ./cmd/agent && \
+    go build -mod=readonly -trimpath -ldflags="-s -w" -o build/ml-nids-analyzer.exe ./cmd/analyzer
+
+FROM scratch AS windows-binaries
+COPY --from=cross /work/build/*.exe /
+COPY --from=cross /work/build/python/nids/v1/predict_pb2.py /python/nids/v1/
+
 FROM scratch AS artifacts
 COPY --from=verify /work/build/ /
 COPY --from=web /work/web/dist /web

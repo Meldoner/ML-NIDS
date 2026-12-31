@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -105,7 +104,7 @@ func openSpool(path string, limit int64) (*spool, error) {
 }
 
 func (q *spool) load() error {
-	if err := syscall.Flock(int(q.dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := q.lockDirectory(); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(q.dir.Name()) // sorted by zero-padded sequence
@@ -263,8 +262,7 @@ func (q *spool) snapshot(preview bool) queueStatus {
 	s := queueStatus{Records: len(q.files), Bytes: q.used, Limit: q.limit, Blocked: q.blocked,
 		Warning: q.used >= q.limit-q.limit/5, Alerts: []episode{}}
 	// Other files on the same volume can exhaust free space before our quota.
-	var fs syscall.Statfs_t
-	if syscall.Fstatfs(int(q.dir.Fd()), &fs) == nil && uint64(fs.Bavail)*uint64(fs.Bsize) < uint64(q.limit/5) {
+	if q.lowDiskSpace() {
 		s.Warning = true
 	}
 	if !preview {

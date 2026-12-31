@@ -1,0 +1,118 @@
+{
+  "CICIDS2018": {
+    "repo": "bencorn/CICIDS2018",
+    "revision": "8a8a0b4031c4322f2498def2a9cb8336e251903f",
+    "files": {
+      "Original_Network_Traffic_and_Log_data/Wednesday-14-02-2018/pcap.zip": {
+        "offset": 39485808718,
+        "bytes": 419348447,
+        "header_sha256": "6e7e7345cf03121e82d72cabc794c2804fbc0e8ecb77cc7f4f76eb673f017454",
+        "member": "pcap/UCAP172.31.69.25",
+        "uncompressed": 852795392,
+        "crc32": 3256110313
+      }
+    }
+  },
+  "CIC-IoT-2023": {
+    "repo": "bencorn/CIC-IoT-2023",
+    "revision": "dac6afc7c1f6242202abf6059932e4c4d166e662",
+    "files": {
+      "CSV/CSV/DictionaryBruteForce/DictionaryBruteForce.pcap.csv": {
+        "bytes": 2704325,
+        "sha256": "1e632abf212e3fc4c552a60d941a4d89e1db081e10152b857f719bfe38012ab2"
+      },
+      "CSV/CSV/Recon-PingSweep/Recon-PingSweep.pcap.csv": {
+        "bytes": 466700,
+        "sha256": "e786539fdf48b954d76128facd82f064e82b9d11855fabee56ead7b8ae827f81"
+      },
+      "PCAP/DictionaryBruteForce/DictionaryBruteForce.pcap": {
+        "bytes": 39130622,
+        "sha256": "09ad3cfabd139b950da3078fec0f0fd196fe36cd82237d898035437f4c69161b"
+      },
+      "PCAP/Recon-PingSweep/Recon-PingSweep.pcap": {
+        "bytes": 7853566,
+        "sha256": "1aaf410fcc6dbfefa48b680b401344f0fa7b6e04c2acc9af427b5b7728b0ee89"
+      }
+    }
+  },
+  "agentic-pcap": {
+    "repo": "maureille/agentic-pcap",
+    "revision": "54ce8ca45a3fe2566d3b0daa54941427ab642797",
+    "files": {
+      "data/pcaps/low_background/attack/run1240.pcap": {
+        "bytes": 4874976,
+        "sha256": "7d1d2cadec5af3b58231cadce24b6c2512ea264d66bb7dee12d179a2718ccbdb"
+      },
+      "data/pcaps/low_background/benign/run1256.pcap": {
+        "bytes": 295628,
+        "sha256": "ce3e28019009a348815a65b3f4d9d8a2d84306db500f59b1cc54836f633e4803"
+      },
+      "data/pcaps/low_background/benign/run1268.pcap": {
+        "bytes": 272818,
+        "sha256": "1f50f8886086e1d4f223a1941ad6afda3787f9a057f6683c5d91f82963ff67a8"
+      },
+      "data/pcaps/low_background/benign/run1269.pcap": {
+        "bytes": 309174,
+        "sha256": "71b58f0cb4c90ea65af3d540c3b59d2970ea565200410a7d699151c333b894cc"
+      },
+      "data/pcaps/low_background/benign/run1270.pcap": {
+        "bytes": 272460,
+        "sha256": "60b4cf179cd0d74f96d125b3dde9dc091977b09df4bb1617c77dd1e4b2f8ef3b"
+      },
+      "data/pcaps/low_background/benign/run1271.pcap": {
+        "bytes": 275357,
+        "sha256": "99feaaf60a9bdebda105472c313890dea4bfefad96ec705ba30e5184e76ec332"
+      },
+      "data/pcaps/low_background/benign/run1272.pcap": {
+        "bytes": 271144,
+        "sha256": "dab0c7fe38faf9ff3b80dd11294d3c3bc1fcdda1bacc88db9560761b8261bc1b"
+      },
+      "data/pcaps/low_background/benign/run1273.pcap": {
+        "bytes": 274966,
+        "sha256": "a59c93d9e29f700282a500af49c15dc9d0e9f08ba83719305421e273ff636b31"
+      },
+      "data/pcaps/low_background/benign/run1274.pcap": {
+        "bytes": 2304820,
+        "sha256": "0faff747279c860bdbbfd1368ed4d3fd418fb666fd42191f671ed38da615f0b2"
+      },
+      "data/pcaps/low_background/benign/run1275.pcap": {
+        "bytes": 281410,
+        "sha256": "23bcdcb6d933a96cde70cc7c69f92312a29f627936714fc9cbebf39bf992f8a3"
+      },
+      "data/pcaps/low_background/benign/run1276.pcap": {
+        "bytes": 275426,
+        "sha256": "98d8d07dfe4b62bebadcc8e1e4ae94050bf286d79610ee85b918fe216014ab48"
+      },
+      "data/pcaps/low_background/benign/run1277.pcap": {
+        "bytes": 279944,
+        "sha256": "49101604751efe90867b062ab79dfb929d036c45c16ad238033882807dfa05b9"
+      },
+      "metadata/captures.csv": {
+        "bytes": 5779,
+        "sha256": "1ec8d01677a1c7ed1cac993fa43a476ee6e797399d296164d221843a5771fe04"
+      }
+    }
+  },
+  "gazi-mqtt-2026": {
+    "repo": "gazisiber/gazi-mqtt-2026",
+    "revision": "f319e3d1da68ad521af2e4e368cfb50cddd690f8",
+    "files": {
+      "captures/gynuro-train-tls.pcap.zst": {
+        "bytes": 61539497,
+        "sha256": "7abc8c31c0a6eba90f9c06fb306498e3e8b0f00dd5df463164ee383ac988de1b"
+      },
+      "data/events/gynuro/train.parquet": {
+        "bytes": 22523,
+        "sha256": "3c71f3db2e507b1f7a52466e5a787b7a0bf10af9177ee2e2b43c7e13fbd828e8"
+      },
+      "data/messages/gynuro/train.parquet": {
+        "bytes": 3708236,
+        "sha256": "eb7f611f271bb80542a831d83e696507719b8d68f981be2ca49387fa1e519e68"
+      },
+      "runs/gynuro-train/run.json": {
+        "bytes": 549280,
+        "sha256": "c211c84b3a7c6e9df6fc7f974a04241a69ac8afac642d9709c671540bf90a841"
+      }
+    }
+  }
+}

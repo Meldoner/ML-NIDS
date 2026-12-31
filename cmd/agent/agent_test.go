@@ -30,6 +30,8 @@ func TestSettings(t *testing.T) {
 	for _, args := range [][]string{
 		{"-interface", "eth0"}, {"-pcap", ""}, {"-speed", "NaN"}, {"-speed", "-1"}, {"-batch-size", "0"},
 		{"-window-ms", "0"}, {"-batch-interval", "0"}, {"-sensor-id", " "}, {"-run-id", ""},
+		{"-from-us", "-1"}, {"-from-us", "5", "-until-us", "5"}, {"-until-us", "-1"},
+		{"-pcap", "", "-interface", "eth0", "-from-us", "1"},
 	} {
 		if _, err := parseArgs(args, get); err == nil {
 			t.Errorf("accepted %v", args)
@@ -103,6 +105,20 @@ func capture(t *testing.T, times ...int64) []byte {
 		}
 	}
 	return buf.Bytes()
+}
+
+func TestReplayRange(t *testing.T) {
+	cfg := testConfig()
+	cfg.fromUS, cfg.untilUS = 100000, 300000
+	s := newStream(cfg, io.Discard)
+	data := capture(t, 99999, 100000, 299999, 300000, 400000)
+	// A damaged record after the exclusive upper bound is never read.
+	if err := replay(t.Context(), bytes.NewReader(data[:len(data)-1]), 0, s); err != nil {
+		t.Fatal(err)
+	}
+	if s.report.Frames != 2 || s.report.Windows != 2 || s.report.Partial != 1 {
+		t.Fatal(s.report)
+	}
 }
 
 func TestBatchingDoesNotChangeStatistics(t *testing.T) {
