@@ -1,0 +1,48 @@
+@startuml
+title ML-NIDS · оценка одной порции на этапе 13
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam componentStyle rectangle
+skinparam ArrowColor #475569
+skinparam rectangle {
+    BorderColor #475569
+    BackgroundColor #f8fafc
+}
+rectangle "Обучение · Python" {
+    rectangle "Обычные строки" as Normal
+    rectangle "Все пять классов" as Labels
+    rectangle "Isolation Forest" as FitI
+    rectangle "LightGBM" as FitL
+    Normal --> FitI
+    Labels --> FitL
+}
+artifact "Локальный ZIP\nвеса, схема и пороги" as Zip
+artifact "release.json\nSHA-256, классы, пороги и p99" as Ref
+FitI --> Zip
+FitL --> Zip
+Normal -down-> Ref : p99 пяти полей
+rectangle "Сервис Python · один процесс" {
+    rectangle "Проверка схемы, порогов\nи каждой модели при запуске" as Check
+    rectangle "Матрица N × 26" as X
+    rectangle "Isolation Forest\nоценка и сигнал" as I
+    rectangle "LightGBM\nоценка, класс и условие" as L
+    rectangle "Сравнение с p99\nобычного трафика" as D
+    X --> I
+    X --> L
+    X --> D
+    Check ..> I : веса
+    Check ..> L : веса
+}
+Zip --> Check
+Ref --> Check
+rectangle "PredictBatch · v2\n1–500 интервалов" as Request #dbeafe
+Request --> X
+rectangle "Ответ в порядке входа\nID, два статуса и наблюдения" as Response #dcfce7
+I --> Response
+L --> Response
+D --> Response
+note bottom of Response
+  Этап 14 · Go проверит повторы по направлению
+  и свяжет оценки с карточкой.
+end note
+@enduml

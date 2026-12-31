@@ -71,12 +71,22 @@ message ModelResult {
   optional double score = 3;
   optional bool triggered = 4;
   optional string predicted_class = 5;
+  // LightGBM only. A moderate score still needs a different tick in Go.
+  optional bool needs_confirmation = 6;
+}
+
+// Context from benign training rows, independent of both model decisions.
+message Deviation {
+  string feature = 1;
+  double value = 2;
+  double benign_p99 = 3;
 }
 
 message IntervalResult {
   string interval_id = 1;
   ModelResult isolation_forest = 2;
   ModelResult lightgbm = 3;
+  repeated Deviation deviations = 4;
 }
 
 message PredictBatchResponse {

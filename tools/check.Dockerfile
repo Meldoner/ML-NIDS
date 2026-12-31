@@ -26,6 +26,9 @@ RUN npm run build
 FROM tools AS verify
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
+COPY tools/training-requirements.txt tools/model-requirements.txt tools/
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/* && \
+    pip install --no-cache-dir --only-binary=:all: -r tools/model-requirements.txt && pip check
 COPY . .
 RUN --network=none --mount=type=tmpfs,target=/spool-test,size=65536 TEST_SPOOL_TMPFS=/spool-test make verify
 

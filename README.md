@@ -1,6 +1,6 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит срабатывания [девяти правил](docs/experiments/go-rules.md), историю, основания тревог и статистику по источнику, цели и сервису. Подготовлена [выборка для ML](docs/experiments/training.md). Для обучения подготовлен пакет под Windows 11 x64. Подключение моделей к анализатору остаётся в плане.
+В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит срабатывания [девяти правил](docs/experiments/go-rules.md), историю, основания тревог и статистику по источнику, цели и сервису. Подготовлена [выборка для ML](docs/experiments/training.md). Для обучения подготовлен пакет под Windows 11 x64. [Сервис ML на Python](docs/experiments/inference.md) принимает порции по gRPC. Его подключение к анализатору предстоит на этапе 14.
 
 **Курсовая работа на Python** сохранена в ветке [`coursework-python`](https://github.com/Meldoner/ML-NIDS/tree/coursework-python) на коммите `924fe51`. В ней находятся агент Scapy, анализатор FastAPI, девять правил, Docker Compose с InfluxDB и Grafana и [инструкция запуска](https://github.com/Meldoner/ML-NIDS/blob/coursework-python/USAGE.md). [Как повторить сравнение](docs/experiments/README.md).
 
@@ -45,6 +45,17 @@ python -m scripts.verify_analyzer
 
 Последняя команда запускает анализатор с временным ключом на `127.0.0.1` и дважды передаёт одинаковые сводки. Ожидаются шесть тревог и 53 распознанных повтора. Из них одна тревога о сканировании портов, одна о дисбалансе SYN и ACK и четыре о SYN-флуде. [Методика сравнения с Python](docs/experiments/go-rules.md).
 
+## Сервис ML
+
+После `make check` в окружении Python 3.13.1 с локальным `build/models-calibrated.zip` выполните следующие команды.
+
+```bash
+python -m pip install -r tools/model-requirements.txt grpcio==1.86.1
+PYTHONPATH=build/python python -m ml.service
+```
+
+Метод `Detector.PredictBatch` на `127.0.0.1:50051` принимает до 500 интервалов версии 2. [Подготовка весов, сверка с обучением и замер задержки](docs/experiments/inference.md). Для обычных тестов в Docker архив с весами не требуется.
+
 ## Обучающая выборка
 
 **На Windows 11 x64** нужен Python 3.13.1 x64. Распакуйте архив на диск со свободными 110 ГБ. В PowerShell команда `.\train.cmd --plan` покажет объём загрузки, `.\train.cmd` запустит [обучение на пяти источниках](docs/experiments/windows-training.md) и сохранит `build\models-86gb-mqtt.zip`. На машине разработчика с Docker, Make и Python 3 команда `make windows-training` собирает `build/ml-nids-training-win-x64-py313-86gb-mqtt.zip`. Датасеты скачиваются на Windows. Для выбора числа параллельных эпизодов используйте, например, `.\train.cmd --workers 4`.
@@ -66,6 +77,7 @@ make check-training
 - [Агент](cmd/agent/main.go) и [анализатор](cmd/analyzer/main.go) собираются как две программы из одного Go-модуля.
 - Пакет `internal/traffic` [проверяет сводки](internal/traffic/validation.go) и [рассчитывает признаки](internal/traffic/interval.go). [Контракты](docs/contracts.md) описывают обмен данными между компонентами.
 - [Веб-панель](web/src/main.tsx) читает историю и получает обновления через [Server-Sent Events](cmd/analyzer/dashboard.go). Новые миграции добавляют [аккаунты](migrations/004_accounts.sql) и [историю решений](migrations/005_reviews.sql).
+- [Сервис ML](ml/service/detector.py) проверяет вход и возвращает оценки. [Контрольный прогон](scripts/verify_ml.py) сравнивает их с повторным обучением.
 - [Модульные тесты Python](tests/unit/test_captures.py) проверяют подготовку данных. Команда `make check` также запускает тесты Go и [интеграционные тесты](tests/integration/test_contract.py).
 
 ## Документация

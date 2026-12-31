@@ -2,6 +2,7 @@
 !cmd/**/*.go
 !internal/**/*.go
 !ml/**/*.py
+!ml/service/release.json
 !tools/training-requirements.txt
 !tools/model-requirements.txt
 !.github/workflows/check.yml
