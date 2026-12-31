@@ -14,16 +14,39 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/Meldoner/ML-NIDS/internal/settings"
 )
 
+func secret(name string) string {
+	value, err := settings.Secret(name)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return value
+}
+
 func main() {
-	addr := flag.String("listen", "127.0.0.1:8081", "local HTTP address")
+	addr := flag.String("listen", "127.0.0.1:8081", "HTTP(S) address")
+	check := flag.Bool("check", false, "check HTTPS /health at -listen and exit")
 	web := flag.String("web", "build/web", "dashboard build directory when DATABASE_URL is set")
 	admin := flag.String("init-admin", "", "create the first administrator using a password from stdin, then exit")
 	export := flag.Bool("export-features", false, "read agent NDJSON on stdin and write model inputs on stdout")
 	training := flag.Bool("export-training", false, "pair each offline batch with its model inputs")
 	rules := flag.Bool("include-rules", false, "include rule matches in the offline training export")
 	flag.Parse()
+	if *check {
+		client := http.Client{Timeout: 2 * time.Second}
+		resp, err := client.Get("https://" + *addr + "/health")
+		if err != nil {
+			log.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			log.Fatal(resp.Status)
+		}
+		return
+	}
 	if *rules && !*training {
 		log.Fatal("-include-rules requires -export-training")
 	}
@@ -36,7 +59,8 @@ func main() {
 		}
 		return
 	}
-	url := os.Getenv("DATABASE_URL")
+	url := secret("DATABASE_URL")
+	key := secret("API_KEY")
 	authURL := os.Getenv("AUTH_DATABASE_URL")
 	if authURL == "" {
 		authURL = url
@@ -50,13 +74,12 @@ func main() {
 			log.Fatal("cannot configure accounts")
 		}
 		defer h.db.Close()
-		if err := initAdmin(context.Background(), h.db, *admin, os.Getenv("API_KEY"), os.Stdin); err != nil {
+		if err := initAdmin(context.Background(), h.db, *admin, key, os.Stdin); err != nil {
 			log.Fatal(err)
 		}
 		log.Print("administrator created")
 		return
 	}
-	key := os.Getenv("API_KEY")
 	if key == "" {
 		log.Fatal("set API_KEY before starting the analyzer")
 	}
@@ -64,14 +87,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if !listener.Addr().(*net.TCPAddr).IP.IsLoopback() {
+	cert, keyFile := os.Getenv("TLS_CERT_FILE"), os.Getenv("TLS_KEY_FILE")
+	if (cert == "") != (keyFile == "") || (cert == "" && !listener.Addr().(*net.TCPAddr).IP.IsLoopback()) {
 		listener.Close()
-		log.Fatal("this pilot server only accepts loopback addresses")
+		log.Fatal("set both TLS_CERT_FILE and TLS_KEY_FILE for HTTPS, HTTP requires loopback")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	a := newAnalyzer(key, os.Stdout)
-	a.metricsToken = os.Getenv("METRICS_TOKEN")
+	a.metricsToken = secret("METRICS_TOKEN")
 	if a.metricsToken == key {
 		log.Fatal("use a separate METRICS_TOKEN")
 	}
@@ -147,7 +171,12 @@ func main() {
 		}
 		defer closeML()
 	}
-	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+	if cert != "" {
+		err = server.ServeTLS(listener, cert, keyFile)
+	} else {
+		err = server.Serve(listener)
+	}
+	if !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
 	if err := <-done; err != nil {

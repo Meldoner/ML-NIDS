@@ -1,0 +1,35 @@
+@startuml
+title ML-NIDS · локальный запуск Docker Compose
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam componentStyle rectangle
+actor "Аналитик" as User
+actor "Инженер" as Ops
+node "Linux · только локальные порты" {
+  component "Агент systemd\nзеркальный порт" as Live
+  frame "Compose" {
+    component "replay · demo\nPCAP только для чтения" as Demo
+    component "web · Nginx\nReact" as Web
+    component "analyzer · Go\nодин процесс" as A
+    component "ml · Python\nархив весов" as ML
+    queue "Том spool" as Q
+    component "migrate\n001–005" as Job
+    database "PostgreSQL 17\nтом pgdata" as DB
+    frame "monitor" {
+      component "Prometheus" as P
+      component "Grafana" as G
+    }
+  }
+}
+User --> Web : HTTPS 8443
+Web --> A : HTTPS · API и SSE
+Live --> A : HTTPS 8444
+Demo --> A : HTTPS · сводки
+A --> ML : gRPC · mTLS
+A --> Q : запись и повтор
+A --> DB : Unix-сокет
+Job --> DB : Unix-сокет
+P --> A : HTTPS · метрики
+G --> P : PromQL
+Ops --> G : localhost 3000
+@enduml

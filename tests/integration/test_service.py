@@ -156,3 +156,35 @@ def test_invalid_batch_rejected_before_prediction():
             assert error.value.code() == grpc.StatusCode.INVALID_ARGUMENT
             if bad is version:
                 assert "version" in error.value.details()
+
+
+@pytest.mark.parametrize("address", ["0.0.0.0:0", "[::]:0", "192.0.2.1:50051"])
+def test_plaintext_is_local_only(address):
+    with pytest.raises(ValueError, match="ML_TLS_DIR"):
+        start(service.Detector(None, None), address)
+
+
+def test_mutual_tls_requires_client_certificate(tmp_path):
+    from scripts.compose_secrets import create
+
+    root = tmp_path / "demo"
+    create(root)
+    with pytest.raises(FileExistsError):
+        create(root)
+    ca = (root / "ca.crt").read_bytes()
+    client = root / "client"
+    trusted = grpc.ssl_channel_credentials(ca, (client / "tls.key").read_bytes(), (client / "tls.crt").read_bytes())
+    server, port = start(service.Detector(None, None), "127.0.0.1:0", root / "ml")
+    try:
+        # Use the same DNS identity as the deployment with test-only loopback routing.
+        address = f"127.0.0.1:{port}"
+        options = [("grpc.ssl_target_name_override", "ml")]
+        with grpc.secure_channel(address, trusted, options) as channel:
+            response = rpc.DetectorStub(channel).PredictBatch(batch(1), timeout=5)
+            assert response.results[0].interval_id == "0"
+        with grpc.secure_channel(address, grpc.ssl_channel_credentials(ca), options) as channel:
+            with pytest.raises(grpc.RpcError) as err:
+                rpc.DetectorStub(channel).PredictBatch(batch(1), timeout=5)
+            assert err.value.code() == grpc.StatusCode.UNAVAILABLE
+    finally:
+        server.stop(0).wait()

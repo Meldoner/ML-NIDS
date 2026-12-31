@@ -57,9 +57,9 @@ func (d *dashboard) revoke(name string) {
 	}
 }
 
-func setSession(w http.ResponseWriter, token string, maxAge int) {
+func setSession(w http.ResponseWriter, r *http.Request, token string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{Name: sessionName, Value: token, Path: "/api/v2/", MaxAge: maxAge,
-		HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
 	w.WriteHeader(204)
 }
 
@@ -101,7 +101,7 @@ func (d *dashboard) login(w http.ResponseWriter, r *http.Request) {
 	}
 	d.sessions[token] = session{a, time.Now().Add(sessionTTL)}
 	d.mu.Unlock()
-	setSession(w, token, int(sessionTTL.Seconds()))
+	setSession(w, r, token, int(sessionTTL.Seconds()))
 }
 
 func (d *dashboard) logout(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +112,7 @@ func (d *dashboard) logout(w http.ResponseWriter, r *http.Request) {
 		delete(d.sessions, c.Value)
 		d.mu.Unlock()
 	}
-	setSession(w, "", -1)
+	setSession(w, r, "", -1)
 }
 
 // The single analyzer owns session invalidation. Privileged operations also

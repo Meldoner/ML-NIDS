@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"log"
 	"math"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -15,6 +18,7 @@ import (
 	nids "github.com/Meldoner/ML-NIDS/build/go/nids/v1"
 	"github.com/Meldoner/ML-NIDS/internal/traffic"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 )
 
@@ -41,11 +45,34 @@ type mlClient struct {
 	lastStatus                       string // guarded by analyzer.mu
 }
 
-func (a *analyzer) startML(addr string) (func(), error) {
+func mlCredentials(addr, dir string) (credentials.TransportCredentials, error) {
 	host, port, err := net.SplitHostPort(addr)
 	number, parseErr := strconv.ParseUint(port, 10, 16)
-	if err != nil || parseErr != nil || number == 0 || (!net.ParseIP(host).IsLoopback() && host != "localhost") {
-		return nil, errors.New("ML_GRPC_ADDR must be a loopback host:port")
+	if err != nil || parseErr != nil || number == 0 || host == "" {
+		return nil, errors.New("ML_GRPC_ADDR must be host:port")
+	}
+	if dir == "" {
+		if !net.ParseIP(host).IsLoopback() && host != "localhost" {
+			return nil, errors.New("ML_TLS_DIR required outside loopback")
+		}
+		return insecure.NewCredentials(), nil
+	}
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key"))
+	if err != nil {
+		return nil, err
+	}
+	roots := x509.NewCertPool()
+	pem, err := os.ReadFile(filepath.Join(dir, "ca.crt"))
+	if err != nil || !roots.AppendCertsFromPEM(pem) {
+		return nil, errors.New("cannot load ML CA")
+	}
+	return credentials.NewTLS(&tls.Config{ServerName: host, RootCAs: roots, Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}), nil
+}
+
+func (a *analyzer) startML(addr string) (func(), error) {
+	creds, err := mlCredentials(addr, os.Getenv("ML_TLS_DIR"))
+	if err != nil {
+		return nil, err
 	}
 	ms := 1500
 	if raw := os.Getenv("ML_TIMEOUT_MS"); raw != "" {
@@ -54,7 +81,7 @@ func (a *analyzer) startML(addr string) (func(), error) {
 			return nil, errors.New("ML_TIMEOUT_MS must be between 1 and 2000")
 		}
 	}
-	conn, err := grpc.NewClient("passthrough:///"+addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient("passthrough:///"+addr, grpc.WithTransportCredentials(creds))
 	if err != nil {
 		return nil, err
 	}

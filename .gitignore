@@ -235,3 +235,5 @@ __marimo__/
 /data/external/
 /data/expanded/
 /.venv313/
+
+/data/compose/

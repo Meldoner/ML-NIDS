@@ -219,3 +219,19 @@ func TestModerateScoresOnlyConfirmSameService(t *testing.T) {
 		t.Fatal(*saved)
 	}
 }
+
+func TestMLTransport(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1:50051", "[::1]:50051", "localhost:50051"} {
+		if _, err := mlCredentials(addr, ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := mlCredentials(addr, t.TempDir()); err == nil {
+			t.Fatal("missing certificates must not permit plaintext")
+		}
+	}
+	for _, addr := range []string{"", ":50051", "ml:50051", "192.0.2.1:50051", "localhost:0"} {
+		if _, err := mlCredentials(addr, ""); err == nil {
+			t.Fatal(addr)
+		}
+	}
+}

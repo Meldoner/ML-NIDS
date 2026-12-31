@@ -39,10 +39,13 @@ func TestSettings(t *testing.T) {
 	}
 }
 
-func TestLocalDeliveryOnly(t *testing.T) {
+func TestSecureDelivery(t *testing.T) {
+	if _, err := localSender("https://analyzer:8443/api/v2/traffic", "test"); err != nil {
+		t.Fatal(err)
+	}
 	for _, address := range []string{
 		"http://192.0.2.1:8081/api/v2/traffic", "http://127.0.0.1/api/v1/traffic",
-		"http://127.0.0.1@example.org/api/v2/traffic",
+		"http://127.0.0.1@example.org/api/v2/traffic", "https:///api/v2/traffic", "https://u@host/api/v2/traffic",
 	} {
 		if _, err := localSender(address, "test"); err == nil {
 			t.Errorf("accepted unexpected endpoint %s", address)

@@ -50,3 +50,16 @@ check-training: check
 windows-training:
 	docker build -f tools/check.Dockerfile --target windows-binaries --output type=local,dest=build/win-amd64 .
 	python3 -m scripts.pack_training
+
+.PHONY: images check-compose check-kubernetes
+NIDS_VERSION ?= 0.15.0
+images: check
+	@set -e; for target in ml analyzer web migrate agent; do \
+		docker build -f tools/check.Dockerfile --target $$target -t ml-nids/$$target:$(NIDS_VERSION) .; \
+	done
+
+check-compose: images
+	NIDS_VERSION=$(NIDS_VERSION) python -m scripts.verify_compose
+
+check-kubernetes:
+	./scripts/check_kubernetes.sh

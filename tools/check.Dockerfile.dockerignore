@@ -16,6 +16,13 @@
 !deploy/monitoring/prometheus.yml
 !deploy/systemd/*.service
 !deploy/systemd/*.example
+!deploy/compose/*.yaml
+!deploy/compose/*.yml
+!deploy/compose/init-db.sh
+!deploy/kubernetes/*.yaml
+!deploy/nginx.conf
+!deploy/migrate.sh
+!scripts/check_kubernetes.sh
 !scripts/*.py
 !tests/**
 !tools/requirements.lock

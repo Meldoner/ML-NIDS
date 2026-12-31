@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: ML-NIDS
   version: 2.0.0
-  description: Local Go analyzer. Dashboard endpoints require PostgreSQL mode. The agent key never grants dashboard privileges.
+  description: Go analyzer over HTTPS or loopback HTTP. Dashboard endpoints require PostgreSQL mode. The agent key never grants dashboard privileges.
 paths:
   /health:
     get:

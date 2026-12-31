@@ -1,0 +1,12 @@
+global:
+  scrape_interval: 2s
+  scrape_timeout: 1s
+scrape_configs:
+  - job_name: ml-nids
+    scheme: https
+    tls_config:
+      ca_file: /run/secrets/ca
+    authorization:
+      credentials_file: /run/secrets/metrics
+    static_configs:
+      - targets: ["analyzer:8443"]

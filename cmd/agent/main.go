@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Meldoner/ML-NIDS/internal/settings"
 	"github.com/Meldoner/ML-NIDS/internal/traffic"
 )
 
@@ -40,7 +41,7 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 	flags.Int64Var(&c.traceAt, "trace-at-us", 0, "measure local arrival of one PCAP timestamp in microseconds")
 	flags.Int64Var(&c.fromUS, "from-us", 0, "first PCAP timestamp to replay (inclusive)")
 	flags.Int64Var(&c.untilUS, "until-us", 0, "stop PCAP replay at this timestamp (exclusive)")
-	flags.BoolVar(&c.post, "post", false, "send summaries to the local v2 analyzer instead of stdout")
+	flags.BoolVar(&c.post, "post", false, "send summaries to the v2 analyzer instead of stdout")
 	flags.Float64Var(&c.speed, "speed", 1, "replay multiplier, 0 for no waits")
 	flags.IntVar(&c.windowMS, "window-ms", 100, "flow measurement window in milliseconds")
 	flags.Float64Var(&c.batchSeconds, "batch-interval", 0.1, "output interval in seconds")
@@ -87,8 +88,11 @@ func run(ctx context.Context, c config, out, summary io.Writer) error {
 	var client *sender
 	var queue *delivery
 	if c.post {
-		var err error
-		client, err = localSender(os.Getenv("BACKEND_URL"), os.Getenv("BACKEND_API_KEY"))
+		key, err := settings.Secret("BACKEND_API_KEY")
+		if err != nil {
+			return err
+		}
+		client, err = localSender(os.Getenv("BACKEND_URL"), key)
 		if err != nil {
 			return err
 		}

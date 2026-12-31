@@ -1,0 +1,40 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: ml}
+spec:
+  podSelector:
+    matchLabels: {app: ml}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{protocol: TCP, port: 50051}]
+      from:
+        - podSelector:
+            matchLabels: {app: analyzer}
+  egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: analyzer}
+spec:
+  podSelector:
+    matchLabels: {app: analyzer}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{protocol: TCP, port: 8443}]
+      from:
+        - podSelector:
+            matchExpressions:
+              - {key: app, operator: In, values: [web, agent, prometheus]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: web}
+spec:
+  podSelector:
+    matchLabels: {app: web}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{protocol: TCP, port: 8443}]
+      from:
+        - podSelector:
+            matchLabels: {app: gateway}

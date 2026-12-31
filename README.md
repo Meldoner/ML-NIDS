@@ -8,6 +8,22 @@
 
 В корне репозитория выполните `make check`. Нужны Make и Docker с BuildKit. Команда генерирует код Protobuf для Go и Python, запускает тесты, собирает обе программы для Linux и веб-страницу, проверяет документацию. Для сборки не нужны доступ к интерфейсу захвата, база данных и записи сетевого трафика.
 
+## Запуск всей системы
+
+[Первый запуск и восстановление](docs/deployment.md) · [Проверка с отказом PostgreSQL](docs/experiments/deployment.md) · [Манифесты Kubernetes](deploy/kubernetes/kustomization.yaml)
+
+Для стенда на Linux нужны Docker Compose, Make, Python 3, OpenSSL и локальный архив `build/models-calibrated.zip` из [этапа 12](docs/experiments/thresholds.md#воспроизведение). Для демонстрации подготовьте `data/baseline/training-fri-scan.pcapng` из [этапа 11](docs/experiments/training.md). Образы собираются без весов и записей трафика.
+
+```bash
+make images
+python3 -m scripts.compose_secrets
+docker compose -f deploy/compose/compose.yaml --profile monitor up -d --wait
+```
+
+Секреты генерируются только перед первым запуском. [Создайте администратора](docs/deployment.md#первый-запуск), войдите в [панель](https://localhost:8443/) и добавьте аналитика. Для подачи записи выполните `docker compose -f deploy/compose/compose.yaml --profile demo run --rm --no-deps replay`. Для сегмента предусмотрена служба Linux. Остановка через `docker compose -f deploy/compose/compose.yaml --profile '*' down` сохраняет тома.
+
+Сквозной тест `make check-compose` использует временный проект. Для него нужны Chrome и зависимости из `tools/dashboard-requirements.txt`. Команда `make check-kubernetes` собирает конфигурацию и проверяет схемы без доступа к кластеру.
+
 ## Рабочая панель
 
 [Обзор сегмента, разбор событий и управление пользователями](docs/experiments/workspace.md). После входа открывается последний час. Можно переключиться на 15 минут или сутки. Журнал «Угрозы» показывает срабатывания правил. На вкладку «Аномалии ML» попадают сигналы без правил. В [проверке этапа 14](docs/experiments/signals.md) используются обученные модели. Снимки этапа 9 сделаны с тестовыми оценками.

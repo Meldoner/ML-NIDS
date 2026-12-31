@@ -1,0 +1,31 @@
+@startuml
+title ML-NIDS · конфигурация Kubernetes для пилота
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam componentStyle rectangle
+actor "Аналитик" as User
+node "Пространство имён стенда" {
+  component "Шлюз площадки\nили port-forward" as Gateway
+  component "Сенсор площадки\nили port-forward" as Sensor
+  component "Service web\nDeployment Nginx" as Web
+  component "Service analyzer\nStatefulSet · 1 Pod" as A
+  component "Service ml\nDeployment Python" as ML
+  queue "PVC spool-analyzer-0\n1 ГиБ" as Q
+  component "Job migrate-005" as Job
+  artifact "Secret\nархив модели" as Model
+}
+database "Внешний PostgreSQL" as DB
+User --> Gateway
+Gateway --> Web : HTTPS
+Web --> A : HTTPS · API и SSE
+Sensor --> A : HTTPS · сводки
+A --> Q : один писатель
+A --> ML : gRPC · mTLS
+ML --> Model : чтение
+A --> DB : TLS
+Job --> DB : TLS · миграции
+note bottom of A
+  При замене Pod окна заполняются заново.
+  Запуск в кластере предстоит проверить.
+end note
+@enduml

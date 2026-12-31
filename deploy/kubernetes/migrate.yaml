@@ -1,0 +1,35 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {name: migrate-005}
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels: {app: migrate}
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: migrate
+          image: ml-nids/migrate:0.15.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          envFrom:
+            - secretRef: {name: nids-migration}
+          env:
+            - {name: PGSSLMODE, value: verify-full}
+            - {name: PGSSLROOTCERT, value: /db-ca/ca.crt}
+          volumeMounts:
+            - {name: db-ca, mountPath: /db-ca, readOnly: true}
+          resources:
+            requests: {cpu: 25m, memory: 16Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+      volumes:
+        - name: db-ca
+          secret: {secretName: postgres-ca}

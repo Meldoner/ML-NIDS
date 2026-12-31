@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - migrate.yaml
+  - analyzer.yaml
+  - ml.yaml
+  - web.yaml
+  - network.yaml
+configMapGenerator:
+  - name: analyzer-settings
+    literals:
+      - SPOOL_DIR=/queue/results
+      - SPOOL_MAX_BYTES=67108864
+      - ML_GRPC_ADDR=ml:50051
+      - ML_TIMEOUT_MS=1500
+      - ML_TLS_DIR=/client
+      - TLS_CERT_FILE=/tls/tls.crt
+      - TLS_KEY_FILE=/tls/tls.key

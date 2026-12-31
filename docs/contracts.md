@@ -222,12 +222,16 @@
 | Компонент | Переменные | Назначение и готовность |
 | --- | --- | --- |
 | Go-агент | `SENSOR_ID`, `PCAP_FILE`, `SNIFF_INTERFACE`, `FLOW_WINDOW_MS`, `BATCH_INTERVAL`, `BATCH_MAX_SIZE` | [Реализовано на этапе 3](./experiments/go-agent.md). Окна по 100 мс, период выдачи 0,1 с, до 500 сводок в порции |
-| Связь Go-агента с анализатором | `BACKEND_URL`, `BACKEND_API_KEY`, `API_KEY` | [Этап 4](./experiments/go-scan.md). Локальное соединение включается флагом `-post`. На сервере обязателен ключ приёма |
+| Связь Go-агента с анализатором | `BACKEND_URL`, `BACKEND_API_KEY`, `API_KEY` | [Этап 4](./experiments/go-scan.md). Отправка включается флагом `-post`. HTTP разрешён на loopback, для другого адреса требуется HTTPS. На сервере обязателен ключ приёма |
 | Журнал угроз | `DATABASE_URL`, `FLOW_DATABASE_URL`, `SPOOL_DIR`, `SPOOL_MAX_BYTES` | [Сводки и очередь](./experiments/storage.md). Без `DATABASE_URL` работает режим NDJSON. Для панели примените миграции 001–005 |
 | Мониторинг | `METRICS_TOKEN`, `GRAFANA_PASSWORD`, `GRAFANA_PORT`, `PROMETHEUS_PORT` | Токен для анализатора и Prometheus включает чтение метрик. Остальные настройки относятся к [локальному профилю Compose](./experiments/monitoring.md#как-открыть-grafana-локально) |
 | Личный доступ | `AUTH_DATABASE_URL` | По умолчанию используется `DATABASE_URL`. При отдельном подключении примените миграцию 004 к БД аккаунтов. [Создание администратора и переход с прежней версии](./experiments/access.md#как-обновить-пилот-с-этапа-7) |
 | Сервис ML | `ML_GRPC_ADDR` | [Локальный запуск](./experiments/inference.md#запуск-и-проверка) на `127.0.0.1:50051` по умолчанию |
-| Клиент ML | `ML_GRPC_ADDR`, `ML_TIMEOUT_MS` | [Этап 14](./experiments/signals.md). Без адреса ML выключен. Допускается локальный адрес хоста. Срок 1–2 000 мс, по умолчанию 1 500 мс с момента приёма порции, включая ожидание в очереди |
+| Клиент ML | `ML_GRPC_ADDR`, `ML_TIMEOUT_MS` | [Этап 14](./experiments/signals.md). Без адреса ML выключен. Без TLS допускается только локальный адрес. Срок 1–2 000 мс, по умолчанию 1 500 мс с момента приёма порции, включая ожидание в очереди |
+| HTTPS | `TLS_CERT_FILE`, `TLS_KEY_FILE`, `SSL_CERT_FILE` | Анализатору нужны сертификат и ключ одновременно. Для внешнего адреса оба обязательны. Агент проверяет сертификат сервера, локальный CA можно задать через `SSL_CERT_FILE`. Сеанс HTTPS получает флаг Secure |
+| gRPC с взаимной проверкой | `ML_TLS_DIR` | У Go и Python отдельные каталоги с `tls.crt`, `tls.key` и `ca.crt`. При указанном каталоге нет перехода на открытый канал. Имя сервера должно совпадать с адресом в `ML_GRPC_ADDR` |
+| Файлы секретов | `API_KEY_FILE`, `BACKEND_API_KEY_FILE`, `METRICS_TOKEN_FILE`, `DATABASE_URL_FILE` | Для каждого параметра используйте либо значение, либо путь к однострочному файлу. [Чтение в Go](../internal/settings/secret.go) прерывает запуск при конфликте, недоступном или пустом файле |
+| [Стенд Compose](./deployment.md) | `NIDS_VERSION`, `NIDS_SECRETS`, `NIDS_MODEL`, `NIDS_PCAP`, `NIDS_WEB_PORT`, `NIDS_AGENT_PORT`, `GRAFANA_PORT` | Общий тег 0.15.0, каталог секретов, архив ML и запись монтируются извне. Порты хоста 8443, 8444 и 3000 привязаны к 127.0.0.1 |
 
 ## Как воспроизвести проверку
 

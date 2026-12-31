@@ -16,7 +16,7 @@ import (
 	"github.com/Meldoner/ML-NIDS/internal/traffic"
 )
 
-// Until TLS is configured the optional HTTP sink is restricted to loopback.
+// Plain HTTP is only safe on the local interface. HTTPS uses the system trust store.
 // Never follow a redirect with the agent key. No network calls in file-only mode.
 type sender struct {
 	client       http.Client
@@ -29,12 +29,12 @@ func localSender(address, key string) (*sender, error) {
 		address = "http://127.0.0.1:8081/api/v2/traffic"
 	}
 	u, err := url.Parse(address)
-	if err != nil || u.Scheme != "http" || u.Path != "/api/v2/traffic" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, errors.New("expected local HTTP BACKEND_URL ending in /api/v2/traffic")
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.Path != "/api/v2/traffic" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return nil, errors.New("expected HTTP(S) BACKEND_URL ending in /api/v2/traffic")
 	}
 	ip, err := netip.ParseAddr(u.Hostname())
-	if err != nil || !ip.IsLoopback() || key == "" {
-		return nil, errors.New("use a loopback IP and set BACKEND_API_KEY")
+	if (u.Scheme == "http" && (err != nil || !ip.IsLoopback())) || key == "" {
+		return nil, errors.New("use HTTPS or a loopback IP and set BACKEND_API_KEY")
 	}
 	client := http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return &sender{client: client, address: address, key: key}, nil

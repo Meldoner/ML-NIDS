@@ -8,4 +8,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
-      - run: make check
+      - run: make images
+      - run: docker compose -f deploy/compose/compose.yaml --profile '*' config --quiet
+      - run: make check-kubernetes
