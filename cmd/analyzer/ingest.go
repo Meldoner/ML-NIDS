@@ -23,6 +23,8 @@ type receipt struct {
 	at     time.Time
 }
 type run struct {
+	groups map[direction]*signalGroup
+	slot   int64
 	windows
 	updated time.Time
 }
@@ -40,6 +42,7 @@ type counters struct {
 }
 
 type analyzer struct {
+	ml           *mlClient
 	key          string
 	metricsToken string
 	processing   time.Duration
@@ -88,11 +91,37 @@ func (a *analyzer) cleanup(now time.Time) {
 	}
 }
 
-// Only one failed batch fits in memory. Do not acknowledge a retry or
-// advance the windows again until its original episodes have been saved.
+func (a *analyzer) publish(event *episode) {
+	if a.save != nil {
+		a.unsaved = append(a.unsaved, *event)
+	} else {
+		snapshot := *event
+		snapshot.Revision = max(1, snapshot.SignalRevision)
+		if err := a.output.Encode(snapshot); err != nil {
+			a.stats.WriteFailures++
+		}
+	}
+}
+
+// One failed batch and updates from already admitted ML jobs can await disk space.
+// Never advance rule windows again until those results have been saved.
 func (a *analyzer) flush() error {
 	if len(a.unsaved) == 0 {
 		return nil
+	}
+	if a.ml != nil && len(a.unsaved) > 1 {
+		// Several intervals of this batch can improve the same snapshot.
+		index := make(map[string]int)
+		unique := a.unsaved[:0]
+		for _, e := range a.unsaved {
+			if j, ok := index[e.ID]; ok {
+				unique[j] = e
+				continue
+			}
+			index[e.ID] = len(unique)
+			unique = append(unique, e)
+		}
+		a.unsaved = unique
 	}
 	if err := a.save(a.unsaved); err != nil {
 		a.stats.WriteFailures++
@@ -158,6 +187,7 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 	}
 	a.runs[key.runKey] = state
 	state.updated = received
+	var jobs []mlJob
 	var req *nids.PredictBatchRequest
 	if a.onInputs != nil {
 		req = &nids.PredictBatchRequest{SensorId: b.SensorID, RunId: b.RunID, BatchId: b.BatchID, FeatureVersion: modelFeatureVersion}
@@ -171,13 +201,37 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 		if req != nil {
 			state.appendInput(req, i, ctx)
 		}
+		var row mlRow
+		eligible := a.ml != nil && !i.Partial && i.Start >= state.readyAt
+		if eligible {
+			row = mlRow{flow: i, stats: ctx, group: state.group(i, false), scan: state.group(i, true)}
+		}
 		for _, match := range matches {
 			a.stats.Alerts++
 			event := newEpisode(b, i, ctx, match, time.Now().UnixMicro())
-			if a.save != nil {
-				a.unsaved = append(a.unsaved, event)
-			} else if err := a.output.Encode(event); err != nil {
-				a.stats.WriteFailures++
+			if !eligible {
+				if a.ml != nil {
+					event.MLStatus = "incomplete"
+				}
+				a.publish(&event)
+				continue
+			}
+			e, fresh := row.target(event.Rule).rule(event)
+			row.rules = append(row.rules, e)
+			if fresh {
+				if len(e.Assessments) == 0 {
+					e.MLStatus = "pending"
+				}
+				a.publish(e)
+			}
+		}
+		if eligible && !a.ml.prepare(&jobs, b, state, row, received) {
+			for _, e := range row.rules {
+				if e.MLStatus == "pending" {
+					e.MLStatus = "unavailable"
+					e.SignalRevision++
+					a.publish(e)
+				}
 			}
 		}
 	}
@@ -192,7 +246,11 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 	if a.storage != nil {
 		a.storage.submitFlow(b, received)
 	}
-	if a.flush() != nil {
+	err = a.flush()
+	for _, job := range jobs {
+		a.ml.jobs <- job
+	}
+	if err != nil {
 		return traffic.Receipt{}, http.StatusServiceUnavailable
 	}
 	return traffic.Receipt{BatchID: b.BatchID, ReceivedAt: received.UnixMicro()}, http.StatusAccepted

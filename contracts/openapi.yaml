@@ -425,6 +425,8 @@ components:
       type: object
       required: [queue, sensors, history_failed, flow_failed, cleanup_failed, flow_unconfirmed, unconfirmed_alerts, rejected_batches]
       properties:
+        ml_status: { enum: [ready, partial, unavailable], description: Worst availability in the last processed ML batch }
+        ml_dropped_intervals: { $ref: '#/components/schemas/Counter' }
         history_failed: { type: boolean }
         flow_failed: { type: boolean }
         cleanup_failed: { type: boolean }
@@ -599,6 +601,19 @@ components:
         score: { type: number }
         triggered: { type: boolean }
         predicted_class: { type: string, pattern: '^[a-z0-9_]{1,64}$' }
+        interval_id: { $ref: '#/components/schemas/Id' }
+        batch_id: { $ref: '#/components/schemas/Id' }
+        feature_version: { const: 2 }
+        confirmed_by_repeat: { type: boolean }
+        deviations:
+          type: array
+          items:
+            type: object
+            required: [feature, value, benign_p99]
+            properties:
+              feature: { type: string }
+              value: { type: number }
+              benign_p99: { type: number }
     Episode:
       type: object
       required: [episode_id, sensor_id, run_id, first_seen_us, revision, src_ip, dst_ip, review_status, ml_status]
@@ -626,6 +641,7 @@ components:
         port_count: { $ref: '#/components/schemas/Count' }
         review_status: { enum: [unreviewed, confirmed, false_positive] }
         ml_status: { enum: [unavailable_legacy, incomplete, pending, partial, ready, unavailable] }
+        signal_revision: { type: integer, minimum: 1 }
         interval_ids:
           type: array
           items: { $ref: '#/components/schemas/Id' }
@@ -640,7 +656,7 @@ components:
       type: object
       required: [protocol, partial]
       properties:
-        protocol: { enum: [TCP, UDP, ICMP] }
+        protocol: { enum: [TCP, UDP, ICMP, OTHER] }
         partial: { type: boolean }
         window_ms: { enum: [1000, 5000] }
         threshold: { type: integer, minimum: 1 }

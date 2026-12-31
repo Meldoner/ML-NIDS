@@ -64,8 +64,24 @@ func (h *history) apply(ctx context.Context, r record) error {
 	if err != nil {
 		return err
 	}
-	_, err = h.db.ExecContext(ctx, `INSERT INTO episodes (payload,stored_at)
-		SELECT value,$2 FROM jsonb_array_elements($1::jsonb)
+	// A detector snapshot never owns the analyst's decision. Compare detector
+	// versions separately from the SSE revision advanced by every human review.
+	_, err = h.db.ExecContext(ctx, `
+		WITH incoming AS (SELECT value AS payload FROM jsonb_array_elements($1::jsonb)),
+        created AS (
+            INSERT INTO episodes (payload,stored_at)
+            SELECT payload,$2 FROM incoming ON CONFLICT DO NOTHING RETURNING payload
+        ), revised AS (
+            UPDATE episodes AS e
+            SET payload = i.payload || jsonb_build_object('review_status',e.payload->>'review_status')
+            FROM incoming i
+            WHERE e.payload->>'episode_id'=i.payload->>'episode_id'
+              AND (i.payload->>'signal_revision')::int > COALESCE((e.payload->>'signal_revision')::int,0)
+            RETURNING e.payload
+        ), written AS (SELECT * FROM created UNION ALL SELECT * FROM revised)
+        INSERT INTO analysis_results(result_id,received_at,payload)
+		SELECT item.value->>'id',$2,item.value FROM written
+		CROSS JOIN LATERAL jsonb_each(written.payload->'assessments') item
 		ON CONFLICT DO NOTHING`, string(data), r.AcceptedAt)
 	return err
 }

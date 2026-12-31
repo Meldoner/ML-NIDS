@@ -33,6 +33,17 @@ func (a *analyzer) metrics(w http.ResponseWriter) {
 	write("pending_batches", "gauge", "Requests waiting for the rule engine.", a.pending.Load())
 	write("write_failures_total", "counter", "Failed output or alert queue writes.", stats.WriteFailures)
 	write("unconfirmed_alerts", "gauge", "Alerts waiting for durable acceptance.", m.UnconfirmedAlerts)
+	if ml := a.ml; ml != nil {
+		write("ml_isolation_signals_total", "counter", "Intervals flagged by Isolation Forest.", ml.isolation.Load())
+		write("ml_lightgbm_signals_total", "counter", "Intervals flagged by LightGBM.", ml.light.Load())
+		write("ml_lightgbm_confirmed_total", "counter", "LightGBM signals confirmed by a previous tick.", ml.confirmed.Load())
+		write("ml_queue_batches", "gauge", "ML batches waiting for prediction.", len(ml.jobs))
+		write("ml_queue_limit", "gauge", "ML queue capacity in batches.", cap(ml.jobs))
+		write("ml_dropped_intervals_total", "counter", "Eligible intervals skipped due to ML queue overflow.", ml.dropped.Load())
+		write("ml_failed_intervals_total", "counter", "Intervals with no usable model response.", ml.failed.Load())
+		write("ml_partial_intervals_total", "counter", "Intervals scored by one model.", ml.partial.Load())
+		write("ml_scored_intervals_total", "counter", "Intervals scored by both models.", ml.scored.Load())
+	}
 	if s := a.storage; s != nil {
 		write("spool_bytes", "gauge", "Allocated result queue bytes.", m.Queue.Bytes)
 		write("spool_limit_bytes", "gauge", "Result queue quota.", m.Queue.Limit)

@@ -77,17 +77,29 @@ func (s *storage) start(ctx context.Context) {
 			}
 		}
 	})
-	s.workers.Go(func() { s.recover(ctx) })
+	started := time.Now()
+	s.workers.Go(func() { s.recover(ctx, started) })
 	s.workers.Go(func() { s.cleanup(ctx) })
 }
 
-func (s *storage) recover(ctx context.Context) {
+func (s *storage) recover(ctx context.Context, started time.Time) {
+	recovered := false
 	for ctx.Err() == nil {
 		ok, err := s.queue.drainOne(func(r record) error {
 			deadline, cancel := context.WithTimeout(ctx, 2*time.Second)
 			defer cancel()
 			return s.history.apply(deadline, r)
 		})
+		// In-flight RPCs die with the process. Replay durable responses first,
+		// then close only requests left unanswered by the previous process.
+		if !recovered && !ok && err == nil {
+			deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
+			_, err = s.history.db.ExecContext(deadline, `UPDATE episodes
+				SET payload=payload || '{"ml_status":"unavailable"}'::jsonb
+				WHERE stored_at < $1 AND payload->>'ml_status'='pending'`, started)
+			cancel()
+			recovered = err == nil
+		}
 		if err != nil {
 			s.historyErrors.Add(1)
 			if !s.historyFailed.Swap(true) {

@@ -72,6 +72,8 @@ func (a *analyzer) heartbeat(w http.ResponseWriter, r *http.Request) {
 }
 
 type monitorStatus struct {
+	MLStatus          string        `json:"ml_status,omitempty"`
+	MLDropped         int64         `json:"ml_dropped_intervals,omitempty"`
 	Queue             queueStatus   `json:"queue"`
 	HistoryFailed     bool          `json:"history_failed"`
 	FlowFailed        bool          `json:"flow_failed"`
@@ -94,6 +96,10 @@ func (a *analyzer) snapshot(preview bool) monitorStatus {
 	}
 	a.mu.Lock()
 	m.UnconfirmedAlerts = len(a.unsaved)
+	if a.ml != nil {
+		m.MLStatus = a.ml.lastStatus
+		m.MLDropped = a.ml.dropped.Load()
+	}
 	for _, sensor := range a.sensors {
 		m.Sensors = append(m.Sensors, sensor.at(time.Now()))
 	}

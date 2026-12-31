@@ -677,6 +677,28 @@
           "legendFormat": "Предел БД",
           "instant": false,
           "range": true
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "nids-prometheus"
+          },
+          "expr": "ml_nids_ml_queue_batches",
+          "legendFormat": "Порции ML",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "G",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "nids-prometheus"
+          },
+          "expr": "ml_nids_ml_queue_limit",
+          "legendFormat": "Лимит ML",
+          "instant": false,
+          "range": true
         }
       ],
       "fieldConfig": {
@@ -765,6 +787,39 @@
           },
           "expr": "ml_nids_flow_queue_dropped_intervals_total",
           "legendFormat": "Из них очередь БД",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "nids-prometheus"
+          },
+          "expr": "ml_nids_ml_dropped_intervals_total",
+          "legendFormat": "Очередь ML заполнена",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "nids-prometheus"
+          },
+          "expr": "ml_nids_ml_failed_intervals_total",
+          "legendFormat": "Нет оценок ML",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "G",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "nids-prometheus"
+          },
+          "expr": "ml_nids_ml_partial_intervals_total",
+          "legendFormat": "Одна оценка ML",
           "instant": false,
           "range": true
         }

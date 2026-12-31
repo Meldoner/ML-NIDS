@@ -8,6 +8,7 @@ const states = {
 };
 
 export type MonitorStatus = {
+  ml_status?: "ready" | "partial" | "unavailable"; ml_dropped_intervals?: number;
   sensors: {sensor_id: string; state: keyof typeof states; packets: number; drops: number; unconfirmed_intervals: number;
     queue_depth: number; queue_limit: number; queue_dropped_intervals: number; retries: number}[];
   queue: {records: number; bytes: number; limit: number; warning: boolean; blocked: boolean; alerts: Episode[]};
@@ -30,6 +31,9 @@ export function Monitor({status: s, offline}: {status: MonitorStatus | null; off
       {sensor.unconfirmed_intervals > 0 && <> · сводок без подтверждения {sensor.unconfirmed_intervals}</>}
       {sensor.queue_dropped_intervals > 0 && <> · из них из-за переполнения очереди агента {sensor.queue_dropped_intervals}</>}
     </p>)}
+    {s.ml_status==="unavailable" && <p className="notice">Последняя порция осталась без оценок ML. Правила продолжают работать.</p>}
+    {s.ml_status==="partial" && <p className="notice">Для части последних сводок доступна только одна модель.</p>}
+    {!!s.ml_dropped_intervals && <p className="notice">Пропущено при переполнении очереди ML · {s.ml_dropped_intervals}</p>}
     {(offline || s.history_failed) && <p className="notice">История недоступна. Показываем доступные карточки и последние тревоги с диска.</p>}
     {q.records > 0 && <p className={q.warning ? "notice" : ""}>Отложенная запись · в очереди {q.records} · занято {Math.ceil(100*q.bytes/q.limit)}%</p>}
     {q.warning && <p className="notice">Мало места в очереди результатов</p>}

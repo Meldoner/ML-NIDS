@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	nids "github.com/Meldoner/ML-NIDS/build/go/nids/v1"
 )
 
 // Internal writes only. A decision and its audit information are one indivisible record.
@@ -23,16 +25,20 @@ type decision struct {
 }
 
 type assessment struct {
-	PredictedClass string  `json:"predicted_class,omitempty"`
-	ID             string  `json:"id"`
-	SensorID       string  `json:"sensor_id"`
-	RunID          string  `json:"run_id"`
-	IntervalID     string  `json:"interval_id"`
-	EpisodeID      string  `json:"episode_id"`
-	Model          string  `json:"model"`
-	Version        string  `json:"version"`
-	Score          float64 `json:"score"`
-	Triggered      bool    `json:"triggered"`
+	BatchID        string            `json:"batch_id,omitempty"`
+	FeatureVersion uint32            `json:"feature_version,omitempty"`
+	Confirmed      bool              `json:"confirmed_by_repeat,omitempty"`
+	Deviations     []*nids.Deviation `json:"deviations,omitempty"`
+	PredictedClass string            `json:"predicted_class,omitempty"`
+	ID             string            `json:"id"`
+	SensorID       string            `json:"sensor_id"`
+	RunID          string            `json:"run_id"`
+	IntervalID     string            `json:"interval_id"`
+	EpisodeID      string            `json:"episode_id"`
+	Model          string            `json:"model"`
+	Version        string            `json:"version"`
+	Score          float64           `json:"score"`
+	Triggered      bool              `json:"triggered"`
 }
 
 type record struct {
@@ -268,7 +274,8 @@ func (q *spool) snapshot(preview bool) queueStatus {
 	if !preview {
 		return s
 	}
-	// Bound the preview independently of backlog size.
+	// Files are newest first. Show only the latest snapshot of a queued card.
+	shown := make(map[string]bool)
 	for i := len(q.files) - 1; i >= max(0, len(q.files)-pageSize) && len(s.Alerts) < pageSize; i-- {
 		r, err := q.read(q.files[i].name)
 		if err != nil {
@@ -276,7 +283,10 @@ func (q *spool) snapshot(preview bool) queueStatus {
 			break
 		}
 		for j := len(r.Alerts) - 1; j >= 0 && len(s.Alerts) < pageSize; j-- {
-			s.Alerts = append(s.Alerts, r.Alerts[j])
+			if !shown[r.Alerts[j].ID] {
+				shown[r.Alerts[j].ID] = true
+				s.Alerts = append(s.Alerts, r.Alerts[j])
+			}
 		}
 	}
 	return s

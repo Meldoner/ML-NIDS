@@ -140,6 +140,13 @@ func main() {
 		a.storage.start(ctx)
 		defer a.storage.close()
 	}
+	if addr := os.Getenv("ML_GRPC_ADDR"); addr != "" {
+		closeML, err := a.startML(addr)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer closeML()
+	}
 	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}

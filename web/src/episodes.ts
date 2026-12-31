@@ -1,6 +1,10 @@
 export const models = ["isolation_forest", "lightgbm"] as const;
 export const modelNames = {isolation_forest: "Isolation Forest", lightgbm: "LightGBM"};
-type Assessment = {version: string; score: number; triggered: boolean; predicted_class?: string};
+type Assessment = {
+  version: string; score: number; triggered: boolean; predicted_class?: string;
+  interval_id?: string; confirmed_by_repeat?: boolean;
+  deviations?: {feature: string; value: number; benign_p99: number}[];
+};
 export type Episode = {
   assessments?: Partial<Record<typeof models[number], Assessment>>;
   features?: Record<string, number>;
@@ -66,6 +70,8 @@ export const detector = (e: Episode) => !e.rule ? "Только ML" : signaled(e
 const features: Record<string,string> = {
   packet_count:"Пакеты", payload_bytes:"Полезная нагрузка, байт", iat_mean_ms:"Средний интервал, мс",
   syn_count:"Пакеты SYN", ack_count:"Пакеты ACK", duration_ms:"Длительность, мс",
+  source_ports:"Порты назначения", source_hosts:"Узлы назначения",
+  service_short_tcp_per_sec:"Короткие TCP-обмены в секунду", target_packets:"Пакеты к цели",
 };
 export const featureName = (key: string) => features[key] ?? key;
 export const date = (us: number) => new Date(us / 1000).toLocaleDateString("ru-RU", {timeZone: "UTC"});

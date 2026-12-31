@@ -48,6 +48,11 @@ export function Card({event: e, canDecide, back, pin, outside}: {
   event: Episode; canDecide: boolean; back: () => void; pin: () => void; outside: boolean;
 }) {
   const proof = e.evidence;
+  const observations = new Map(models.flatMap(key => {
+    const result = e.assessments?.[key];
+    return (result?.deviations ?? []).map(d =>
+      [result?.interval_id + "/" + d.feature, {...d, interval:result?.interval_id}] as const);
+  }));
   return <article className="panel card" data-episode-id={e.episode_id} data-revision={e.revision}>
     <div className="card-tools">
       <button onClick={back}><Icon name="back"/>К списку</button>
@@ -83,10 +88,20 @@ export function Card({event: e, canDecide, back, pin, outside}: {
           <div className="model-name">{modelNames[key]}</div>
           {result ? <>
             <strong className={result.triggered ? "positive" : ""}>{result.triggered ? "Сигнал" : "Без сигнала"} · {result.score.toLocaleString("ru-RU", {maximumFractionDigits: 5})}</strong>
-            <div className="muted">{result.predicted_class && (titles[result.predicted_class] ?? result.predicted_class) + " · "}{result.version}</div>
-          </> : <span className="muted">{proof.partial ? "Неполное окно" : e.ml_status==="pending" ? "Ожидаем ответ" : "Недоступна"}</span>}
+            {result.triggered && result.predicted_class && <div>{titles[result.predicted_class] ?? result.predicted_class}</div>}
+            {result.confirmed_by_repeat && <div>Подтверждён в другом окне</div>}
+            <div className="muted" title={result.version}>Версия {result.version.slice(0,12)}
+              {result.interval_id && " · интервал " + result.interval_id}</div>
+          </> : <span className="muted">{proof.partial || e.ml_status==="incomplete" ? "Неполное окно" : e.ml_status==="pending" ? "Ожидаем ответ" : "Недоступна"}</span>}
         </div>;
       })}</div>
+      {observations.size > 0 && <details className="context">
+        <summary>Выше 99-го процентиля обычного трафика · {observations.size}</summary>
+        <p className="muted">Сравнение с обучающей выборкой. Само превышение не объясняет решение модели.</p>
+        <dl className="details">{[...observations].map(([key,d]) =>
+          <div className="pair" key={key}><dt>{featureName(d.feature)} · {d.interval}</dt>
+            <dd>{d.value.toLocaleString("ru-RU")} при p99 {d.benign_p99.toLocaleString("ru-RU")}</dd></div>)}</dl>
+      </details>}
     </section>
     <h3>Решение аналитика</h3>
     <Review episode={e} canDecide={canDecide} pin={pin}/>
