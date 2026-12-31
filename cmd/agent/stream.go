@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -39,6 +40,7 @@ type report struct {
 
 type stream struct {
 	pulse           func(time.Time)
+	trace           *bufio.Writer
 	traceAt         int64
 	fromUS, untilUS int64
 	width, period   int64 // microseconds of observation time
@@ -56,7 +58,7 @@ func newStream(c config, w io.Writer) *stream {
 	encoder := json.NewEncoder(w)
 	return &stream{
 		traceAt: c.traceAt, fromUS: c.fromUS, untilUS: c.untilUS,
-		width:   int64(c.windowMS) * 1000, period: int64(c.batchSeconds * 1e6), batchSize: c.batchSize,
+		width: int64(c.windowMS) * 1000, period: int64(c.batchSeconds * 1e6), batchSize: c.batchSize,
 		write: func(b *traffic.Batch) error { return encoder.Encode(b) },
 		batch: traffic.Batch{SensorID: c.sensor, RunID: c.run, Version: traffic.FeatureVersion},
 	}
@@ -82,6 +84,11 @@ func (s *stream) send() error {
 func (s *stream) closeWindow() error {
 	if len(s.packets) == 0 {
 		return nil
+	}
+	if s.trace != nil {
+		if _, err := fmt.Fprintln(s.trace, "window", s.end, time.Now().UnixMicro()); err != nil {
+			return err
+		}
 	}
 	byTime := func(a, b packet) int { return cmp.Compare(a.at, b.at) }
 	if !slices.IsSortedFunc(s.packets, byTime) {

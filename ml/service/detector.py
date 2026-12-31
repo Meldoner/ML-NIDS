@@ -36,24 +36,33 @@ def load_model(archive, name, digest):
         return None
 
 
-def load(path):
+def light_signal(label, score, limits):
+    """Return immediate and pending signals for one predicted class."""
+    if label == "benign":
+        return False, False
+    bounds = limits["lightgbm"][label]
+    immediate = score >= bounds["immediate"]
+    return immediate, not immediate and score >= bounds["repeat"]
+
+
+def load(path, release=RELEASE):
     with ZipFile(path) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         if (manifest.get("feature_version") != features.VERSION or manifest.get("features") != features.schema()
-                or manifest.get("classes") != RELEASE["classes"]):
+                or manifest.get("classes") != release["classes"]):
             raise ValueError("incompatible model schema")
-        if (manifest.get("policy") != "combined" or manifest.get("comparison") != ">="
+        if (manifest.get("policy") != "same_class" or manifest.get("comparison") != ">="
                 or manifest.get("confirmation_window_us") != 1_000_000
-                or manifest.get("thresholds") != RELEASE["thresholds"]):
+                or manifest.get("thresholds") != release["thresholds"]):
             raise ValueError("incompatible model thresholds")
         models = {}
-        for name, digest in RELEASE["sha256"].items():
+        for name, digest in release["sha256"].items():
             if manifest["sha256"].get(name) != digest:
                 logging.error("Unapproved version of %s", name)
                 models[name] = None
             else:
                 models[name] = load_model(archive, name, digest)
-    return Detector(models[FOREST], models[BOOST])
+    return Detector(models[FOREST], models[BOOST], release)
 
 
 def valid_id(value):
@@ -96,7 +105,8 @@ def predict(model, name, x):
 
 
 class Detector(rpc.DetectorServicer):
-    def __init__(self, forest, boost):
+    def __init__(self, forest, boost, release=RELEASE):
+        self.release = release
         self.forest = forest
         self.boost = boost
 
@@ -110,7 +120,7 @@ class Detector(rpc.DetectorServicer):
         probabilities = predict(self.boost, BOOST, x)
         response = pb.PredictBatchResponse(sensor_id=request.sensor_id, run_id=request.run_id,
                                            batch_id=request.batch_id, feature_version=request.feature_version)
-        limits = RELEASE["thresholds"]
+        limits = self.release["thresholds"]
         for i, item in enumerate(request.intervals):
             result = response.results.add(interval_id=item.interval_id)
             if anomaly is None:
@@ -118,19 +128,19 @@ class Detector(rpc.DetectorServicer):
             else:
                 score = float(anomaly[i])
                 result.isolation_forest.CopyFrom(pb.ModelResult(
-                    status=pb.MODEL_STATUS_OK, model_version=RELEASE["sha256"][FOREST],
+                    status=pb.MODEL_STATUS_OK, model_version=self.release["sha256"][FOREST],
                     score=score, triggered=score >= limits["isolation_forest"]))
             if probabilities is None:
                 result.lightgbm.status = pb.MODEL_STATUS_UNAVAILABLE
             else:
                 row = probabilities[i]
                 score = 1 - float(row[0])
-                immediate = score >= limits["lightgbm_immediate"]
+                label = self.release["classes"][row.argmax()]
+                immediate, pending = light_signal(label, score, limits)
                 result.lightgbm.CopyFrom(pb.ModelResult(
-                    status=pb.MODEL_STATUS_OK, model_version=RELEASE["sha256"][BOOST],
-                    score=score, predicted_class=RELEASE["classes"][row.argmax()], triggered=immediate,
-                    needs_confirmation=not immediate and score >= limits["lightgbm"]))
-            for name, limit in RELEASE["benign_p99"].items():
+                    status=pb.MODEL_STATUS_OK, model_version=self.release["sha256"][BOOST],
+                    score=score, predicted_class=label, triggered=immediate, needs_confirmation=pending))
+            for name, limit in self.release["benign_p99"].items():
                 value = x[i, features.NAMES.index(name)]
                 if value > limit:
                     result.deviations.add(feature=name, value=value, benign_p99=limit)

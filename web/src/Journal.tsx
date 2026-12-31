@@ -142,7 +142,8 @@ export function JournalView({kind, filters, change, canDecide, alerts, setLive, 
         <div className="feed-head"><h2>События <span>{list.length}{before && "+"}</span></h2>
           <span>{loading ? "Обновление…" : "По обновлению"}</span></div>
         <div className="rows">
-          {list.map(e=><button key={e.episode_id} className="row" aria-pressed={e.episode_id===active?.episode_id} onClick={()=>open(e)}>
+          {list.map(e=><button key={e.episode_id} className="row" data-row-id={e.episode_id}
+            aria-pressed={e.episode_id===active?.episode_id} onClick={()=>open(e)}>
             <b><i className={"level "+e.severity} title={e.severity && severity[e.severity]}/>{title(e)}</b>
             <time title="Время обнаружения, UTC">{time(e.detected_at_us)}</time>
             <code>{e.src_ip} → {e.dst_ip}{e.dst_port!=null && ":"+e.dst_port}</code>

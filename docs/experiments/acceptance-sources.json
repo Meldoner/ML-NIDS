@@ -1,0 +1,116 @@
+{
+  "mqtt": {
+    "runs/general-test/run.json": {
+      "bytes": 426609,
+      "sha256": "ff139d37dd9a3cb4f86b7aa2dc7ff31bfb4e951fdba76ea2117fec32ff9a29a2"
+    },
+    "data/events/general/test.parquet": {
+      "bytes": 9820,
+      "sha256": "a7df2cdde4385e0a904f2c71ff6c7117c2be105ef1a102a82ede46112bc7c27b"
+    },
+    "data/messages/general/test.parquet": {
+      "bytes": 46000381,
+      "sha256": "a002a4965989e7c6ae60e51da5bd9823d73547f526ce4f371e8f01b6ca352022"
+    },
+    "captures/general-test-tls.pcap.zst": {
+      "bytes": 879301547,
+      "sha256": "536e38d4a2e8219a3d83ccb2e9cdba3600496d388075bfe93bd85a752f25311e"
+    },
+    "runs/thoracic-test/run.json": {
+      "bytes": 194300,
+      "sha256": "909d32316eaa6264c95b65f66d3059d6ccae9c7a0ec2cb153e5ad5783d9e0321"
+    },
+    "data/events/thoracic/test.parquet": {
+      "bytes": 9622,
+      "sha256": "b2cf51fae8b672a132e13a0fc5be324e9a6e0e5d2cecfa76e1410ab0263a5b07"
+    },
+    "data/messages/thoracic/test.parquet": {
+      "bytes": 84758093,
+      "sha256": "877000c2d45627ec4f60f2d7eae901504de54ce7b252549af13b19cb4c245d59"
+    },
+    "captures/thoracic-test-tls.pcap.zst": {
+      "bytes": 1057320416,
+      "sha256": "d72d162e7c6c3851209a04705d7dfceb9d3e6d27389589a012135f8be86b7661"
+    }
+  },
+  "thu-scan": {
+    "bytes": 3736132,
+    "sha256": "0d3b09e2851851095fcfc42a02dbd60d38a67e3d6fad44523b8b7b04e29972fe"
+  },
+  "cse": [
+    {
+      "id": "loic-udp",
+      "label": "ddos",
+      "sources": [
+        "18.218.115.60",
+        "18.219.9.1",
+        "18.219.32.43",
+        "18.218.55.126",
+        "52.14.136.135",
+        "18.219.5.43",
+        "18.216.200.189",
+        "18.218.229.235",
+        "18.218.11.51",
+        "18.216.24.42"
+      ],
+      "target": "172.31.69.28",
+      "protocol": "UDP",
+      "start": "2018-02-21T14:09:00Z",
+      "end": "2018-02-21T14:10:00Z",
+      "key": "Original_Network_Traffic_and_Log_data/Wednesday-21-02-2018/pcap.zip",
+      "member": "pcap/UCAP172.31.69.28 part 1",
+      "offset": 51146169886,
+      "compressed": 2051148639,
+      "extra": 20,
+      "header_sha256": "4ff1aa06d6c86619fb0f5917a5a194e8a14828615dd341b831e8a76a024af69a",
+      "bytes": 599949432,
+      "sha256": "1e9a39032571300376c3a2e2de698360776f8fa48c308cb19ce6dd8a887da945"
+    },
+    {
+      "id": "hulk",
+      "label": "dos",
+      "sources": [
+        "18.219.193.20"
+      ],
+      "target": "172.31.69.25",
+      "protocol": "TCP",
+      "dst_port": 80,
+      "start": "2018-02-16T17:46:00Z",
+      "end": "2018-02-16T17:47:00Z",
+      "key": "Original_Network_Traffic_and_Log_data/Friday-16-02-2018/pcap.zip",
+      "member": "pcap/UCAP172.31.69.25-part1.pcap",
+      "offset": 37894858220,
+      "compressed": 640028043,
+      "extra": 20,
+      "header_sha256": "9518afbde0e2a63c51715619be6adff89f0a109abbaa18136faab913fd61a118",
+      "bytes": 385655616,
+      "sha256": "344165b5dde278db66724d61ee5e9cd41a88390e5d45162fdfb5541bbbb63256"
+    }
+  ],
+  "ctu": {
+    "CTU-Normal-18/2017-09-05_capture-win4.pcap": {
+      "bytes": 16753738,
+      "sha256": "e09df1ac62d9753ed2360373915427432292192dc06e20572e45716a2932c8ce",
+      "first_us": 12500000,
+      "end_us": 81649000000
+    },
+    "CTU-Normal-26/2017-04-28_normal.pcap": {
+      "bytes": 118444523,
+      "sha256": "b66103fd89c8f0fc53b76e718f53320f3af27edd302c58695fc1870ede3663c5",
+      "first_us": 61500000,
+      "end_us": 23365900000
+    },
+    "CTU-Normal-28/2017-05-01_normal.pcap": {
+      "bytes": 143630116,
+      "sha256": "a2f3e60fa0eb2a924a3795644ac09a0f1ea48c45c30ebcc663af9641580b9a5c",
+      "first_us": 50000000,
+      "end_us": 2905300000
+    },
+    "CTU-Normal-7/2013-12-17_capture1.pcap": {
+      "bytes": 417195191,
+      "sha256": "9daf9c1746dae37a234bac32090e8bc925e837af78cfffc3b4cc7c46d901542b",
+      "first_us": 1387314559500000,
+      "end_us": 1387315841400000
+    }
+  }
+}

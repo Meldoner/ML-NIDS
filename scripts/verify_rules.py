@@ -12,6 +12,18 @@ from pathlib import Path
 from scripts import captures
 from scripts.verify_analyzer import verify
 
+# Exact differences after restricting scan counters to connection attempts.
+REMOVED = {
+    "tue-ssh": [("358", "port_scan", "medium", "192.168.10.50", "172.16.0.1", 46422)],
+    "wed-goldeneye": [
+        ("70", "port_scan", "medium", "192.168.10.50", "172.16.0.1", 33380),
+        ("313", "horizontal_scan", "medium", "192.168.10.12", "34.202.52.200", 443),
+        ("769", "multi_target_scan", "medium", "192.168.10.12", "192.168.10.3", 53)],
+    "fri-ddos": [
+        ("156", "port_scan", "medium", "192.168.10.50", "172.16.0.1", 52481),
+        ("632", "port_scan", "medium", "192.168.10.3", "192.168.10.50", 42554)],
+}
+
 
 def rule_capture(path):
     """Cover all nine rules in an offline test with documentation addresses."""
@@ -26,7 +38,7 @@ def rule_capture(path):
         frames.append(item)
 
     for n in range(1, 32):
-        frame(1, n, TCP(dport=443, flags="A"))
+        frame(1, n, TCP(dport=443, flags="S"))
     for n in range(1, 22):
         frame(2, 1, UDP(dport=n))
     for _ in range(51):
@@ -133,8 +145,12 @@ def main():
         alerts = json.loads((args.exports / f"{name}.json").read_text())["alerts"]
         if captures.digest(alerts) != original["alerts_sha256"]:
             raise ValueError(f"{name}: unexpected baseline export")
-        results[name] = compare(captures.sample(row, revision, False), engine, alerts)
-        if results[name]["only_python_v2"] or results[name]["only_go_v2"]:
+        removed = REMOVED.get(name, [])
+        kept = list(alerts)
+        for _, *key in removed:
+            kept.remove(next(e for e in kept if identity(e) == tuple(key)))
+        results[name] = compare(captures.sample(row, revision, False), engine, kept)
+        if results[name]["only_python_v2"] != removed or results[name]["only_go_v2"]:
             raise ValueError(f"{name}: different alerts on common input: {results[name]}")
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "intervals.pcap"

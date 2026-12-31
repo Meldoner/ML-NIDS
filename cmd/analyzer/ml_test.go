@@ -220,6 +220,23 @@ func TestModerateScoresOnlyConfirmSameService(t *testing.T) {
 	}
 }
 
+func TestModerateScoresNeedSameClassAndVersion(t *testing.T) {
+	var g signalGroup
+	for j, want := range []bool{false, false, true, false, false} {
+		m := mlResult("i", false, false).Lightgbm
+		m.NeedsConfirmation = new(true)
+		if j == 1 {
+			m.PredictedClass = new("ddos")
+		}
+		if j == 3 {
+			m.ModelVersion = "updated"
+		}
+		if g.lightSignal(int64(j)*100000, m) != want {
+			t.Fatal(j)
+		}
+	}
+}
+
 func TestMLTransport(t *testing.T) {
 	for _, addr := range []string{"127.0.0.1:50051", "[::1]:50051", "localhost:50051"} {
 		if _, err := mlCredentials(addr, ""); err != nil {

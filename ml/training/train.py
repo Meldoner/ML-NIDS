@@ -58,11 +58,11 @@ def classifier(x, y, params):
     import lightgbm as lgb
 
     weights = len(y) / (params["num_class"] * np.bincount(y))
-    data = lgb.Dataset(x, label=y, feature_name=features.NAMES, weight=weights[y])
+    data = lgb.Dataset(x, label=y, feature_name=features.NAMES[:x.shape[1]], weight=weights[y])
     return lgb.train(params, data, num_boost_round=ROUNDS)
 
 
-def fit(x, y, output, params):
+def fit(x, y, output, params, *, supplement=None):
     # Spawned replay workers do not need to load the model libraries.
     import joblib
     import lightgbm as lgb
@@ -70,6 +70,10 @@ def fit(x, y, output, params):
 
     normal = x[y == CLASSES.index("benign")]
     forest = IsolationForest(**FOREST).fit(normal)
+    if supplement is not None:
+        # Only the supervised training set changes. Keep the forest baseline fixed.
+        extra, labels = supplement
+        x, y = np.concatenate((x, extra)), np.concatenate((y, labels))
     boost = classifier(x, y, params)
     tree_path, boost_path = output / "isolation-forest.joblib", output / "lightgbm.txt"
     joblib.dump(forest, tree_path, compress=3)

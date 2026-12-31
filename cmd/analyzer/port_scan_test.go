@@ -13,7 +13,9 @@ import (
 // Limit the assertion to this rule even when the interval also triggers another one.
 func portCount(w *windows, i traffic.Interval) int {
 	i.Protocol = "TCP"
-	i.Stats = measurements(1)
+	if i.Stats.FlowFeatures == nil {
+		i.Stats = sample("TCP", 0, 1).Stats
+	}
 	_, matches := w.observe(i)
 	for _, m := range matches {
 		if m.rule == "port_scan" {
@@ -48,8 +50,13 @@ func TestPythonFixtures(t *testing.T) {
 			t.Fatal(err)
 		}
 		i := traffic.Interval{FirstSeen: int64(math.Round(stamp * 1e6)), SrcIP: row[2], DstIP: row[3], DstPort: new(uint16(port))}
+		i.Stats = measurements(1)
+		if row[8] == "1" {
+			i.Stats.SynCount = new(uint32(1))
+		}
 		got := portCount(&s, i)
-		if j%21 == 20 && got != 21 || j%21 != 20 && got != 0 {
+		// The second fixture contains replies, which triggered the MVP rule.
+		if j == 20 && got != 21 || j != 20 && got != 0 {
 			t.Fatalf("%s row %d: %d", row[0], j, got)
 		}
 	}

@@ -10,7 +10,7 @@ import requests
 from playwright.sync_api import expect, sync_playwright
 
 from ml.service.__main__ import start
-from ml.service.detector import load
+from ml.service.detector import light_signal, load
 from scripts import captures
 from scripts.verify_dashboard import BUILD, bootstrap, create_analyst, database, login, server
 from scripts.verify_storage import wait
@@ -23,6 +23,12 @@ def send(base, key, run, start, end):
     row.update(start_us=tick, end_us=tick + 100_000, first_seen_us=tick, last_seen_us=tick)
     row["stats"] = dict.fromkeys(row["stats"], 0) | {"packet_count": 1, "syn_count": 1}
     rows = [dict(row, interval_id=str(i), dst_port=i+1) for i in range(start, end)]
+    if not start:
+        # Background replies belong to the ML context but are not scan attempts.
+        rows.extend(dict(row, interval_id=f"ack-{i}", dst_port=1024+i,
+                         start_us=9_000_000, end_us=9_100_000, first_seen_us=9_000_000,
+                         last_seen_us=9_000_000, stats=dict(row["stats"], syn_count=0, ack_count=1))
+                    for i in range(60))
     response = requests.post(base + "/api/v2/traffic", headers={"X-API-Key": key}, timeout=3,
                              json=dict(sample, run_id=run, batch_id=str(start), intervals=rows))
     response.raise_for_status()
@@ -114,10 +120,14 @@ def replay(address, detector):
     forest = -detector.forest.score_samples(x)
     probabilities = detector.boost.predict(x, num_threads=4)
     light = 1 - probabilities[:, 0]
-    keys = [(i["start_us"], evaluate.card(i)) for i in intervals]
-    repeated = evaluate.confirmed(np.column_stack((np.zeros(len(x)), forest, light)), keys)[:, 2]
     limits = RELEASE["thresholds"]
-    detected = (light >= limits["lightgbm_immediate"]) | (repeated >= limits["lightgbm"])
+    labels = [RELEASE["classes"][j] for j in probabilities.argmax(1)]
+    keys = [(i["start_us"], (evaluate.card(i), label)) for i, label in zip(intervals, labels)]
+    immediate, pending = np.asarray([light_signal(label, score, limits)
+                                     for label, score in zip(labels, light)]).T
+    inputs = np.column_stack((np.zeros(len(x)), forest, immediate | pending))
+    repeated = evaluate.confirmed(inputs, keys)[:, 2]
+    detected = immediate | (pending & (repeated > 0))
     isolation = forest >= limits["isolation_forest"]
     print("Offline keys", len({k for (_, k), hit in zip(keys, isolation | detected) if hit}))
     print("LightGBM by direction", Counter(
@@ -149,7 +159,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--replay", action="store_true", help="Also compare the local training-fri-scan capture")
     args = parser.parse_args()
-    detector = load(BUILD / "models-calibrated.zip")
+    detector = load(BUILD / "models-slow.zip")
     gate = Event()
 
     class Delayed:

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -32,6 +33,7 @@ func TestSettings(t *testing.T) {
 		{"-window-ms", "0"}, {"-batch-interval", "0"}, {"-sensor-id", " "}, {"-run-id", ""},
 		{"-from-us", "-1"}, {"-from-us", "5", "-until-us", "5"}, {"-until-us", "-1"},
 		{"-pcap", "", "-interface", "eth0", "-from-us", "1"},
+		{"-trace-replay"}, {"-pcap", "", "-interface", "eth0", "-post", "-trace-replay"},
 	} {
 		if _, err := parseArgs(args, get); err == nil {
 			t.Errorf("accepted %v", args)
@@ -266,5 +268,26 @@ func TestReplayTimingIsOptIn(t *testing.T) {
 		if at == 100000 && (got < start || got > time.Now().UnixMicro()) || at != 100000 && got != 0 {
 			t.Fatalf("unexpected measurement %d for timestamp %d", got, at)
 		}
+	}
+}
+
+func TestReplayTrace(t *testing.T) {
+	var out bytes.Buffer
+	s := newStream(testConfig(), io.Discard)
+	s.trace = bufio.NewWriter(&out)
+	if err := replay(t.Context(), bytes.NewReader(capture(t, 1, 200001)), 0, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.trace.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	for _, prefix := range []string{"frame 1 ", "window 100000 ", "frame 200001 ", "window 300000 "} {
+		line, err := out.ReadBytes('\n')
+		if err != nil || !bytes.HasPrefix(line, []byte(prefix)) {
+			t.Fatalf("want %q, got %q", prefix, line)
+		}
+	}
+	if out.Len() != 0 || s.report.FrameEnteredUS != 0 || s.report.Intervals != 2 {
+		t.Fatal(out.String(), s.report)
 	}
 }

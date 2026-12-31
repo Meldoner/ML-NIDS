@@ -3,6 +3,11 @@
 !internal/**/*.go
 !ml/**/*.py
 !ml/service/release.json
+!ml/training/refinement.json
+!ml/training/refined-release.json
+!ml/training/transfer.json
+!ml/training/transfer-release.json
+!ml/training/slow.json
 !tools/training-requirements.txt
 !tools/model-requirements.txt
 !.github/workflows/check.yml

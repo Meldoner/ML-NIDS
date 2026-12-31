@@ -18,6 +18,7 @@ def main():
     key, password = secrets.token_hex(24), secrets.token_hex(24)
     sample = json.loads((captures.ROOT / "contracts/examples/traffic-v2.json").read_text())
     row, = sample["intervals"]
+    row["stats"].update(syn_count=1, ack_count=2)
     sample["intervals"] = [dict(row, interval_id=str(port), dst_port=port) for port in range(1, 22)]
     report = {"matrix": []}
     with database() as (url, sql, container), ExitStack() as stack:

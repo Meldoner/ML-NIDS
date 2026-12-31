@@ -15,6 +15,7 @@ def send_traffic(base, key, run):
     sample = json.loads((captures.ROOT / "contracts/examples/traffic-v2.json").read_text())
     sample["run_id"] = run
     row, = sample["intervals"]
+    row["stats"].update(syn_count=1, ack_count=2)
     sample["intervals"] = [dict(row, interval_id=str(i), dst_port=i) for i in range(1, 22)]
     with requests.Session() as client:
         client.trust_env = False

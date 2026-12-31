@@ -54,7 +54,7 @@ func newEpisode(b traffic.Batch, i traffic.Interval, ctx windowStats, match find
 	match.proof.Partial = i.Partial
 	var portCount int
 	if match.rule == "port_scan" {
-		portCount = ctx.SourcePorts
+		portCount = int(match.proof.Value)
 	}
 	return episode{
 		Evidence: match.proof, Context: ctx, Severity: match.severity,

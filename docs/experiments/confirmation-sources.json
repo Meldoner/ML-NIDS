@@ -1,0 +1,62 @@
+{
+  "CTU-Normal-32.pcap": {
+    "url": "https://mcfp.felk.cvut.cz/publicDatasets/CTU-Normal-32/2017-05-02_normal.pcap",
+    "bytes": 862264590,
+    "sha256": "b4702f5028296fd01c69a288b37f0f10642f42403749bc6a18dd4bdc0547dfd6",
+    "first_us": 64,
+    "end_us": 14279643782,
+    "label": "benign"
+  },
+  "IR_Receiver.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/mohamedamineferrag/edgeiiotset-cyber-security-dataset-of-iot-iiot/Edge-IIoTset%20dataset%2FNormal%20traffic%2FIR_Receiver%2FIR_Receiver.pcap",
+    "bytes": 96912648,
+    "sha256": "bcaa33d74dc03e34b7d6ed3f427cc69c6457f2c0ad52b4deab2861526209ec84",
+    "first_us": 1641340089473535,
+    "end_us": 1641341916754163,
+    "label": "benign"
+  },
+  "Soil_Moisture.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/mohamedamineferrag/edgeiiotset-cyber-security-dataset-of-iot-iiot/Edge-IIoTset%20dataset%2FNormal%20traffic%2FSoil_Moisture%2FSoil_Moisture.pcap",
+    "bytes": 89832523,
+    "sha256": "7d8d1304aa403e0b937eb475e637d8466101999c93c0052164a056f3abef00d1",
+    "first_us": 1641368773592934,
+    "end_us": 1641376955711811,
+    "label": "benign"
+  },
+  "Sub_DDoS_AD_25.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FInvalid%20Subscription%20Flooding%2FDDoS%2FPcap%20Files%2FSub_DDoS_AD_25.pcap",
+    "bytes": 50000912,
+    "sha256": "3d351894351fa34f3dfdda51a71dab9c05cf05db2504d3f38f2b92ab9e08f038",
+    "first_us": 1624491446840004,
+    "end_us": 1624491780222630,
+    "label": "ddos",
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ],
+    "protocol": "TCP",
+    "dst_port": 1883
+  },
+  "Sub_DoS_AD_25.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FInvalid%20Subscription%20Flooding%2FDoS%2FPcap%20Files%2FSub_DoS_AD_25.pcap",
+    "bytes": 50000032,
+    "sha256": "7fc835c55c05160860f144e326419c16c52342c1acbf2a3e478c7bf8362e1cf0",
+    "first_us": 1624508613194775,
+    "end_us": 1624508841716696,
+    "label": "dos",
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ],
+    "protocol": "TCP",
+    "dst_port": 1883
+  }
+}

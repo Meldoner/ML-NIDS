@@ -12,7 +12,7 @@
 
 [Первый запуск и восстановление](docs/deployment.md) · [Проверка с отказом PostgreSQL](docs/experiments/deployment.md) · [Манифесты Kubernetes](deploy/kubernetes/kustomization.yaml)
 
-Для стенда на Linux нужны Docker Compose, Make, Python 3, OpenSSL и локальный архив `build/models-calibrated.zip` из [этапа 12](docs/experiments/thresholds.md#воспроизведение). Для демонстрации подготовьте `data/baseline/training-fri-scan.pcapng` из [этапа 11](docs/experiments/training.md). Образы собираются без весов и записей трафика.
+Для стенда на Linux нужны Docker Compose, Make, Python 3, OpenSSL и локальный архив `build/models-slow.zip` из [этапа 16](docs/experiments/slow.md#воспроизведение). Для демонстрации подготовьте `data/baseline/training-fri-scan.pcapng` из [этапа 11](docs/experiments/training.md). Образы собираются без весов и записей трафика.
 
 ```bash
 make images
@@ -63,14 +63,14 @@ python -m scripts.verify_analyzer
 
 ## Сервис ML
 
-После `make check` в окружении Python 3.13.1 с локальным `build/models-calibrated.zip` выполните следующие команды.
+После `make check` в окружении Python 3.13.1 с локальным `build/models-slow.zip` выполните следующие команды.
 
 ```bash
 python -m pip install -r tools/model-requirements.txt grpcio==1.86.1
 PYTHONPATH=build/python python -m ml.service
 ```
 
-Метод `Detector.PredictBatch` на `127.0.0.1:50051` принимает до 500 интервалов версии 2. [Подготовка весов, сверка с обучением и замер задержки](docs/experiments/inference.md).
+Метод `Detector.PredictBatch` на `127.0.0.1:50051` принимает до 500 интервалов версии 2. [Подготовка весов и сверка с обучением](docs/experiments/slow.md#воспроизведение).
 
 Чтобы включить оценки в панели, в другом терминале задайте переменные из [инструкции запуска с PostgreSQL](docs/experiments/dashboard.md) и запустите анализатор.
 
@@ -82,9 +82,11 @@ ML_GRPC_ADDR=127.0.0.1:50051 ML_TIMEOUT_MS=1500 build/ml-nids-analyzer
 
 ## Обучающая выборка
 
-**На Windows 11 x64** нужен Python 3.13.1 x64. Распакуйте архив на диск со свободными 110 ГБ. В PowerShell команда `.\train.cmd --plan` покажет объём загрузки, `.\train.cmd` запустит [обучение на пяти источниках](docs/experiments/windows-training.md) и сохранит `build\models-86gb-mqtt.zip`. На машине разработчика с Docker, Make и Python 3 команда `make windows-training` собирает `build/ml-nids-training-win-x64-py313-86gb-mqtt.zip`. Датасеты скачиваются на Windows. Для выбора числа параллельных эпизодов используйте, например, `.\train.cmd --workers 4`.
+**Повторное обучение на Windows 11 x64.** Команда `make windows-slow` упаковывает две проверенные матрицы в [компактный пакет](docs/experiments/windows-slow.md). Для LightGBM используются 1 056 205 окон, для Isolation Forest сохранён фон исходной матрицы. Распакуйте пакет отдельно и запустите `.\train.cmd`. Скачивать заново исходные 86 ГБ не нужно. [Подготовка матриц и воспроизведение](docs/experiments/slow.md#воспроизведение) используют сохранённые контрольные точки первого обучения. Для предыдущей версии доступна команда `make windows-transfer`.
 
-[Разбор ошибок MQTT](docs/experiments/mqtt.md) сравнивает две версии LightGBM. Для повторного обучения можно использовать сохранённые на Windows файлы из `build\expanded`. [Пороги и проверка переноса](docs/experiments/thresholds.md) описывают локальный опыт этапа 12. За 115,67 часа фоновых записей модели добавили 103 ложные карточки. На двух профилях трафика интенсивность выше лимита. Пороги записаны в локальный `build/models-calibrated.zip`. [Подробные отчёты](docs/experiments/thresholds.md#архив-отчётов) хранятся отдельно от Git. [После подключения моделей](docs/experiments/signals.md) сканирования объединяются по паре узлов. Частоту ложных карточек предстоит измерить повторно.
+**Для первого обучения на Windows 11 x64** нужен Python 3.13.1 x64. Распакуйте архив на диск со свободными 110 ГБ. В PowerShell команда `.\train.cmd --plan` покажет объём загрузки, `.\train.cmd` запустит [обучение на пяти источниках](docs/experiments/windows-training.md) и сохранит `build\models-86gb-mqtt.zip`. На машине разработчика с Docker, Make и Python 3 команда `make windows-training` собирает `build/ml-nids-training-win-x64-py313-86gb-mqtt.zip`. Датасеты скачиваются на Windows. Для выбора числа параллельных эпизодов используйте, например, `.\train.cmd --workers 4`.
+
+[Разбор ошибок MQTT](docs/experiments/mqtt.md) сравнивает две версии LightGBM. Для повторного обучения можно использовать сохранённые на Windows файлы из `build\expanded`. [Пороги и проверка переноса](docs/experiments/thresholds.md) описывают локальный опыт этапа 12. Пороги записаны в локальный `build/models-calibrated.zip`. [Подробные отчёты](docs/experiments/thresholds.md#архив-отчётов) хранятся отдельно от Git. [После подключения моделей](docs/experiments/signals.md) сканирования объединяются по паре узлов.
 
 [Подготовка примеров CIC-IDS2017](docs/experiments/training.md) запускает Go-агент и режим `-export-training` того же анализатора. Для одной строки используются 22 признака потока и четыре показателя за пять секунд. Метки хранятся отдельно. После `make check` выполните в виртуальном окружении Python 3.12 следующие команды.
 
@@ -95,6 +97,24 @@ make check-training
 ```
 
 Первая загрузка занимает около 271 МБ. Результат в `build/training/` содержит 10 359 примеров из пяти эпизодов разработки. [Отчёт](docs/experiments/training.json) фиксирует типы и порядок всех 26 полей, распределение классов и контрольные суммы CSV.
+
+## Приёмочные испытания
+
+**[Проверка медленных атак и флуда](docs/experiments/slow.md).** На 16 записях 0.16.2 обнаружила 6 из 8 атак против 4 у 0.16.1. LightGBM добавил две медленные MQTT-атаки и 0,465 ложной карточки в час. Правила после доработки проверены повторно на тех же файлах. Для двух прогонов нужны оба архива моделей. Загрузка отсутствующих записей занимает до 1,2 ГБ.
+
+**[Проверка переноса между сетями](docs/experiments/transfer.md).** В последней серии модели добавили 0 ложных карточек вместо 161 за 6,39 часа. Обе атаки нашлись по правилам. На двух последних сериях прежний гибрид нашёл 9 из 11 эпизодов, новый 7. При пороге 0,65 Isolation Forest добавил два обнаружения и превысил лимит ложных тревог. Для выпуска сохранён порог 0,69. [Сравнение 22 и 26 признаков](docs/experiments/refinement.md) относится к предыдущим весам.
+
+После `make check` на Linux можно [сравнить движки и измерить задержку до Chrome](docs/experiments/refinement.md#длительная-нагрузка-после-доработки). Первая команда использует пять файлов JSON из экспорта курсовой и историю Git. Для двух прогонов в браузере нужны записи разработки, локальные веса, Google Chrome и временный PostgreSQL в Docker. Последние две команды загружают отдельные записи для сравнения семи режимов. Условия и зависимости приведены в отчётах.
+
+```bash
+python -m scripts.benchmark_rules
+PYTHONPATH=build/python python -m scripts.acceptance --speeds 1
+PYTHONPATH=build/python python -m scripts.acceptance --samples training-fri-scan --cycles 40 --speeds 1 7 8
+PYTHONPATH=build/python python -m ml.training.cross_network --set slow --variant previous --fetch
+PYTHONPATH=build/python python -m ml.training.cross_network --set slow --variant current --fetch
+```
+
+Результаты по нагрузке сохраняются в `build/acceptance/`, по качеству в `build/slow/`. Промежуточные сигналы для этой серии хранятся только до группировки очередной записи. Оба архива описаны в [методике](docs/experiments/slow.md#воспроизведение). При воспроизведении из файла с `-post` флаг агента `-trace-replay` выводит в stdout метки прихода кадров, их размеры и время закрытия окон. Обычный запуск остаётся без трассировки.
 
 ## Где искать код
 

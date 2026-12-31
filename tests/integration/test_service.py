@@ -34,13 +34,13 @@ def batch(size=3):
         item = request.intervals.add(interval_id=str(i), start_us=i*100_000, end_us=(i+1)*100_000)
         for block, field in features.FIELDS:
             setattr(getattr(item, block), field.name, i + 1)
-        item.window.service_short_tcp_per_sec = 0.6
+        item.window.service_short_tcp_per_sec = 0.4
     return request
 
 
 def model_manifest():
     return dict(feature_version=2, features=features.schema(), classes=train.CLASSES,
-                comparison=">=", policy="combined", confirmation_window_us=1_000_000,
+                comparison=">=", policy="same_class", confirmation_window_us=1_000_000,
                 thresholds=service.RELEASE["thresholds"], sha256=service.RELEASE["sha256"])
 
 
@@ -71,11 +71,11 @@ def test_grpc_matches_fitted_models(tmp_path, monkeypatch):
 
 def test_thresholds_are_inclusive_without_cross_request_confirmation():
     request = batch()
-    request.intervals[0].window.source_ports = 17
-    request.intervals[1].window.source_ports = 16
+    request.intervals[0].window.source_ports = 74
+    request.intervals[1].window.source_ports = 73
     forest = SimpleNamespace(score_samples=lambda x: -np.array([.69, .68, .68]))
     boost = SimpleNamespace(predict=lambda x, num_threads: np.array(
-        [[.05, .95, 0, 0, 0], [.005, 0, .995, 0, 0], [.98, .02, 0, 0, 0]]))
+        [[.002, .998, 0, 0, 0], [.0005, 0, .9995, 0, 0], [.98, .02, 0, 0, 0]]))
     with endpoint(service.Detector(forest, boost)) as call:
         reply = call(request, timeout=5)
         assert reply == call(request, timeout=5)
@@ -84,8 +84,21 @@ def test_thresholds_are_inclusive_without_cross_request_confirmation():
     assert first.lightgbm.needs_confirmation and not first.lightgbm.triggered
     assert second.lightgbm.triggered and not second.lightgbm.needs_confirmation
     assert last.lightgbm.predicted_class == "benign" and not last.lightgbm.triggered
-    assert list(first.deviations) == [pb.Deviation(feature="source_ports", value=17, benign_p99=16)]
+    assert list(first.deviations) == [pb.Deviation(feature="source_ports", value=74, benign_p99=73)]
     assert not second.deviations
+
+
+@pytest.mark.parametrize("label", train.CLASSES[1:])
+def test_class_specific_thresholds(label):
+    limits = service.RELEASE["thresholds"]
+    bounds = limits["lightgbm"][label]
+    low, high = bounds["repeat"], bounds["immediate"]
+    assert 0 < low < high <= 1
+    assert service.light_signal(label, np.nextafter(low, 0), limits) == (False, False)
+    assert service.light_signal(label, low, limits) == (False, True)
+    assert service.light_signal(label, np.nextafter(high, 0), limits) == (False, True)
+    assert service.light_signal(label, high, limits) == (True, False)
+    assert service.light_signal("benign", high, limits) == (False, False)
 
 
 def test_untrusted_or_missing_weights_are_unavailable(tmp_path, monkeypatch):

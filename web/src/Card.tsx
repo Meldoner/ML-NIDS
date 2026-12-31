@@ -18,7 +18,7 @@ function Evidence({event: e}: {event: Episode}) {
           <code className={port === e.dst_port ? "trigger" : ""} key={port}>{port}</code>)}</div>
         <div className="legend">Порт срабатывания · {e.dst_port}</div>
         {ports.length < (e.port_count ?? 0) && <p>Показаны первые {ports.length} номеров по возрастанию.</p>}
-        <p className="muted">Учитываются порты всех узлов назначения. Сверху показан узел, на котором сработало правило.</p>
+        <p className="muted">Учитываются попытки подключения ко всем узлам назначения. Счётчик в контексте источника включает и ответный трафик.</p>
       </>;
     }
     case "horizontal_scan":
@@ -37,7 +37,7 @@ function Evidence({event: e}: {event: Episode}) {
     case "syn_flood":
     case "udp_flood":
     case "icmp_flood":
-      return <p>За {seconds} с от источника поступило <b>{p.value}</b> пакетов {e.rule === "syn_flood" ? "SYN без ACK" : p.protocol}.
+      return <p>За {seconds} с правило учло <b>{p.value}</b> пакетов {e.rule === "syn_flood" ? "SYN без ACK" : p.protocol} от источника{e.rule === "udp_flood" && " на указанный узел"}.
         Правило срабатывает, когда их больше {p.threshold}.</p>;
     default:
       return <p>Правило {e.rule}</p>;

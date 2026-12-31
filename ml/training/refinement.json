@@ -1,0 +1,12 @@
+{
+  "sha256": {
+    "22": {
+      "isolation-forest.joblib": "92dd4887482056c0811832d01a7c67edd818998ac27b70099751cd5323ca54ae",
+      "lightgbm.txt": "f0d2f9002ab4fd1547e4973cfe3f121d04e6bdd98083ae20fb152d06834b802c"
+    },
+    "26": {
+      "isolation-forest.joblib": "98b4c3fdaac62fa2d7db0a4b6e3c851f41a7a01763f686a1c5698c5d323a03cd",
+      "lightgbm.txt": "ca57369ac4e46b1e0f536e52efe1b674c0d6f8e112ceda155ab38199127eec6e"
+    }
+  }
+}

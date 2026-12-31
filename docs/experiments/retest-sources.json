@@ -1,0 +1,161 @@
+{
+  "CTU-Normal-14.pcap": {
+    "url": "https://mcfp.felk.cvut.cz/publicDatasets/CTU-Normal-14/2017-07-23_capture-winFull.pcap",
+    "bytes": 422654303,
+    "sha256": "76317977dd5eeea4af1f9cc1ebf2fa6887d241e03cf7c8eeffd3bbcdea9db7f9",
+    "first_us": 38100000,
+    "end_us": 3963900000,
+    "label": "benign"
+  },
+  "CTU-Normal-20.pcap": {
+    "url": "https://mcfp.felk.cvut.cz/publicDatasets/CTU-Normal-20/2017-04-30_win-normal.pcap",
+    "bytes": 282415864,
+    "sha256": "c78a00728f115ab8fc495fd395894c43fd90cb61054eb9ef4f2d024658d5ffc5",
+    "first_us": 94400000,
+    "end_us": 11403500000,
+    "label": "benign"
+  },
+  "CTU-Normal-21.pcap": {
+    "url": "https://mcfp.felk.cvut.cz/publicDatasets/CTU-Normal-21/2017-05-02_kali-normal.pcap",
+    "bytes": 311638284,
+    "sha256": "53acb10b26ca6446b5bba2efd9d957a9faa15209029d58c10a8c1d1bd299c42b",
+    "first_us": 1493726302400000,
+    "end_us": 1493727437800000,
+    "label": "benign"
+  },
+  "CTU-Normal-24.pcap": {
+    "url": "https://mcfp.felk.cvut.cz/publicDatasets/CTU-Normal-24/2017-04-19_win-normal.pcap",
+    "bytes": 211351915,
+    "sha256": "31a9a2a88b0d24283288058f7c2dbad057e3d7d7bb2ad2427302dc954c7e1471",
+    "first_us": 118200000,
+    "end_us": 15424700000,
+    "label": "benign"
+  },
+  "CTU-Normal-27.pcap": {
+    "url": "https://mcfp.felk.cvut.cz/publicDatasets/CTU-Normal-27/2017_04_30-normal.pcap",
+    "bytes": 444866158,
+    "sha256": "41573eaf8775540e059e79bac4a683df02755f051646b54d368bdc5ea2390823",
+    "first_us": 63300000,
+    "end_us": 14916500000,
+    "label": "benign"
+  },
+  "CTU-Normal-29.pcap": {
+    "url": "https://mcfp.felk.cvut.cz/publicDatasets/CTU-Normal-29/2017-05-01_normal.pcap",
+    "bytes": 457410237,
+    "sha256": "a7bbffb88a952a010edef3cef5fae9d87c5c45ec0ac4c272c156f4aa253ffe4e",
+    "first_us": 53200000,
+    "end_us": 7067400000,
+    "label": "benign"
+  },
+  "run1255.pcap": {
+    "url": "https://huggingface.co/datasets/maureille/agentic-pcap/resolve/54ce8ca45a3fe2566d3b0daa54941427ab642797/data/pcaps/generated_high_background/attack/run1255.pcap",
+    "bytes": 529403363,
+    "sha256": "ee16e09ace1b1b0611b199592e8f1bf3d42ee266ee65dcc3e7484c6758322446",
+    "first_us": 1779474883800000,
+    "end_us": 1779476686500000,
+    "label": "port_scan",
+    "src_ip": "10.10.10.3",
+    "destinations": [
+      "10.10.30.10",
+      "10.10.30.20",
+      "10.10.30.30"
+    ],
+    "protocol": "TCP",
+    "flag": "xmas_flag_count"
+  },
+  "run1236.pcap": {
+    "url": "https://huggingface.co/datasets/maureille/agentic-pcap/resolve/54ce8ca45a3fe2566d3b0daa54941427ab642797/data/pcaps/low_background/attack/run1236.pcap",
+    "bytes": 3484784,
+    "sha256": "b8c3f57c9a2c4fb1e40fd5e9fabccb6501700e62c0472fa68f2640ef8ceb2869",
+    "first_us": 1780079984700000,
+    "end_us": 1780081785800000,
+    "label": "dos",
+    "src_ip": "10.10.10.3",
+    "destinations": [
+      "10.10.30.20"
+    ],
+    "protocol": "UDP",
+    "dst_port": 53
+  },
+  "run1241.pcap": {
+    "url": "https://huggingface.co/datasets/maureille/agentic-pcap/resolve/54ce8ca45a3fe2566d3b0daa54941427ab642797/data/pcaps/low_background/attack/run1241.pcap",
+    "bytes": 1831844,
+    "sha256": "44a4c78a0472696a9baf9d32cc594e2c40c80e81200f95509ddd11e683271c2d",
+    "first_us": 1780144010700000,
+    "end_us": 1780145809200000,
+    "label": "dos",
+    "src_ip": "10.10.10.3",
+    "destinations": [
+      "10.10.30.10"
+    ],
+    "protocol": "TCP",
+    "dst_port": 80
+  },
+  "bruteforce.pcapng": {
+    "url": "https://api.kaggle.com/v1/datasets/download/cnrieiit/mqttset/Data%2FPCAP%2Fbruteforce.pcapng",
+    "bytes": 1397132,
+    "sha256": "541cfeca7a6d27df97afb4e39fa484d533d1ae2e61c1932c2cd13c7a744c1a0c",
+    "first_us": 1592812177300000,
+    "end_us": 1592814414800000,
+    "label": "brute_force",
+    "src_ip": "192.168.1.90",
+    "destinations": [
+      "192.168.1.91"
+    ],
+    "protocol": "TCP",
+    "dst_port": 1883
+  },
+  "capture_flood.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/cnrieiit/mqttset/Data%2FPCAP%2Fcapture_flood.pcap",
+    "bytes": 8212656,
+    "sha256": "94dd0fc490fead6d4117aa63000293f9f72a0cb9a6495db842669c7236a48209",
+    "sll": true,
+    "first_us": 1591954552200000,
+    "end_us": 1591954759700000,
+    "label": "dos",
+    "src_ip": "192.168.1.100",
+    "destinations": [
+      "10.16.100.73"
+    ],
+    "protocol": "TCP",
+    "dst_port": 1883
+  },
+  "slowite.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/cnrieiit/mqttset/Data%2FPCAP%2Fslowite.pcap",
+    "bytes": 807678,
+    "sha256": "45726d95ce511a9221e79e4e61ab519584a739c0ece21bc032cb79f42ca961b7",
+    "first_us": 1563978993200000,
+    "end_us": 1563978994000000,
+    "label": "dos",
+    "src_ip": "10.16.120.44",
+    "destinations": [
+      "10.16.120.72"
+    ],
+    "protocol": "TCP",
+    "dst_port": 1883
+  },
+  "capture_malariaDoS.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/cnrieiit/mqttset/Data%2FPCAP%2Fcapture_malariaDoS.pcap",
+    "bytes": 49875539,
+    "sha256": "ce84b58a2695fd3aba08f8b19a09265b74b223a5e3bf8a51030c84977a947e34",
+    "first_us": 1591799819000000,
+    "end_us": 1591799945900000,
+    "label": "dos",
+    "src_ip": "192.168.1.90",
+    "destinations": [
+      "192.168.1.91"
+    ],
+    "protocol": "TCP",
+    "dst_port": 1883
+  },
+  "capture_1w.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/cnrieiit/mqttset/Data%2FPCAP%2Fcapture_1w.pcap",
+    "bytes": 1093676216,
+    "sha256": "618713a94e557798ce860d33b963476b3aacde3b8c2ccba66f50286d694b2802",
+    "sll": true,
+    "seconds": 86400,
+    "first_us": 1591954801200000,
+    "end_us": 1592041201000000,
+    "label": "benign"
+  }
+}

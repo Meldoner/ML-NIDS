@@ -1,0 +1,41 @@
+{
+  "sha256": {
+    "isolation-forest.joblib": "98b4c3fdaac62fa2d7db0a4b6e3c851f41a7a01763f686a1c5698c5d323a03cd",
+    "lightgbm.txt": "ca57369ac4e46b1e0f536e52efe1b674c0d6f8e112ceda155ab38199127eec6e"
+  },
+  "classes": [
+    "benign",
+    "brute_force",
+    "dos",
+    "port_scan",
+    "ddos"
+  ],
+  "thresholds": {
+    "isolation_forest": 0.69,
+    "lightgbm": {
+      "brute_force": {
+        "repeat": 0.998,
+        "immediate": 0.9995
+      },
+      "dos": {
+        "repeat": 0.9975,
+        "immediate": 0.9995
+      },
+      "port_scan": {
+        "repeat": 0.999,
+        "immediate": 0.9995
+      },
+      "ddos": {
+        "repeat": 0.9995,
+        "immediate": 0.9999
+      }
+    }
+  },
+  "benign_p99": {
+    "packet_count": 513.0,
+    "source_hosts": 73.0,
+    "source_ports": 73.0,
+    "service_short_tcp_per_sec": 0.4,
+    "target_packets": 38600.0
+  }
+}

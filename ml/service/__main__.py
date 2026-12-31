@@ -37,7 +37,7 @@ def start(detector, address, tls_dir=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--models", default="build/models-calibrated.zip")
+    parser.add_argument("--models", default="build/models-slow.zip")
     parser.add_argument("--listen", default=os.getenv("ML_GRPC_ADDR", "127.0.0.1:50051"))
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)

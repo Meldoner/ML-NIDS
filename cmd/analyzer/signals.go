@@ -19,7 +19,7 @@ type direction struct {
 // requests retain their original group even after the live window advances.
 type signalGroup struct {
 	cards     map[string]*episode
-	firstTick int64
+	firstTick map[string]int64
 	version   string
 }
 
@@ -106,16 +106,22 @@ func (g *signalGroup) rule(event episode) (*episode, bool) {
 	return e, true
 }
 
-// Only the first qualifying tick is needed within the current second.
+// Only the first qualifying tick of each class is needed within the current second.
 // A retry or two flows in the same 100 ms tick cannot confirm each other.
 func (g *signalGroup) lightSignal(tick int64, m *nids.ModelResult) bool {
 	if !m.GetTriggered() && !m.GetNeedsConfirmation() {
 		return false
 	}
-	if g.version != m.ModelVersion || g.firstTick/secondUS != tick/secondUS {
-		g.version, g.firstTick = m.ModelVersion, tick
+	if g.version != m.ModelVersion || g.firstTick == nil {
+		g.version, g.firstTick = m.ModelVersion, make(map[string]int64)
 	}
-	return m.GetTriggered() || tick > g.firstTick
+	kind := m.GetPredictedClass()
+	first, ok := g.firstTick[kind]
+	if !ok || first/secondUS != tick/secondUS {
+		g.firstTick[kind] = tick
+		return m.GetTriggered()
+	}
+	return m.GetTriggered() || tick > first
 }
 
 func (row mlRow) merge(b traffic.Batch, r *nids.IntervalResult, light bool) []*episode {

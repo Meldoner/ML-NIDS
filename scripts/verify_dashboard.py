@@ -70,19 +70,20 @@ def create_analyst(base, admin_password, password, username="analyst"):
 
 
 @contextmanager
-def server(url, key, *, crash=False, **settings):
+def server(url, key, *, crash=False, stdout=None, with_process=False, **settings):
     temp = tempfile.TemporaryDirectory()
     proc = subprocess.Popen(
         [BUILD / "ml-nids-analyzer", "-listen", "127.0.0.1:0", "-web", BUILD / "web"],
         env={"API_KEY": key, "DATABASE_URL": url, "SPOOL_DIR": temp.name, **settings},
-        stderr=subprocess.PIPE, text=True,
+        stdout=stdout, stderr=subprocess.PIPE, text=True,
     )
     try:
         line = proc.stderr.readline().strip()
         address = line.partition("listening on ")[2]
         if not address.startswith("127.0.0.1:"):
             raise RuntimeError(line)
-        yield "http://" + address
+        base = "http://" + address
+        yield (base, proc) if with_process else base
     finally:
         if crash:
             proc.kill()

@@ -18,13 +18,17 @@ const (
 	modelIntervalUS     = 100_000
 )
 
-type tcpPair struct {
+type socketPair struct {
 	client, server string
 	src, dst       uint16
 }
 
-func (o observation) pair() tcpPair {
-	return tcpPair{o.src, o.dst, o.srcPort, o.port}
+func (o observation) pair() socketPair {
+	return socketPair{o.src, o.dst, o.srcPort, o.port}
+}
+
+func (o observation) reverse() socketPair {
+	return socketPair{o.dst, o.src, o.port, o.srcPort}
 }
 
 // One SYN followed by FIN/RST in either direction within one second.
@@ -45,7 +49,7 @@ func (w *windows) shortConnection(o observation, i traffic.Interval) *serviceKey
 	}
 	start, ok := w.opened[key]
 	if !ok {
-		key = tcpPair{o.dst, o.src, o.port, o.srcPort}
+		key = o.reverse()
 		start, ok = w.opened[key]
 	}
 	if !ok {

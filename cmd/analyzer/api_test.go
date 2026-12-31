@@ -25,6 +25,8 @@ func example(t *testing.T, n int) traffic.Batch {
 		t.Fatal(err)
 	}
 	template := b.Intervals[0]
+	template.Stats.SynCount = new(uint32(1))
+	template.Stats.AckCount = new(uint32(2))
 	b.Intervals = nil
 	for j := 1; j <= n; j++ {
 		i := template
@@ -146,7 +148,7 @@ func TestRejectWholeMalformedBatch(t *testing.T) {
 	for _, bad := range [][]byte{
 		[]byte("{}"), append(bytes.Clone(data), []byte("{}")...),
 		bytes.Replace(data, []byte(`"partial":false,`), nil, 1),
-		bytes.Replace(data, []byte(`"syn_count":0,`), nil, 1),
+		bytes.Replace(data, []byte(`"syn_count":1,`), nil, 1),
 		bytes.Replace(data, []byte(`"stats":{`), []byte(`"stats":{"unknown":0,`), 1),
 	} {
 		if post(a, bad, "local").Code != 422 {

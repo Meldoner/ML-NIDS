@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -25,6 +26,7 @@ import (
 type config struct {
 	file, iface, sensor, run string
 	post                     bool
+	traceReplay              bool
 	traceAt                  int64
 	fromUS, untilUS          int64
 	windowMS, batchSize      int
@@ -39,6 +41,7 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 	flags.StringVar(&c.sensor, "sensor-id", getenv("SENSOR_ID"), "sensor ID (required)")
 	flags.StringVar(&c.run, "run-id", rand.Text(), "unique run ID (random by default)")
 	flags.Int64Var(&c.traceAt, "trace-at-us", 0, "measure local arrival of one PCAP timestamp in microseconds")
+	flags.BoolVar(&c.traceReplay, "trace-replay", false, "trace PCAP frame arrivals and window closures to stdout (requires -post)")
 	flags.Int64Var(&c.fromUS, "from-us", 0, "first PCAP timestamp to replay (inclusive)")
 	flags.Int64Var(&c.untilUS, "until-us", 0, "stop PCAP replay at this timestamp (exclusive)")
 	flags.BoolVar(&c.post, "post", false, "send summaries to the v2 analyzer instead of stdout")
@@ -64,6 +67,9 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 	if c.traceAt < 0 || (c.traceAt != 0 && c.file == "") {
 		return c, errors.New("trace-at-us requires a file and a positive timestamp")
 	}
+	if c.traceReplay && (c.file == "" || !c.post) {
+		return c, errors.New("trace-replay requires -pcap and -post")
+	}
 	if c.fromUS < 0 || (c.untilUS != 0 && c.untilUS <= c.fromUS) ||
 		(c.file == "" && (c.fromUS != 0 || c.untilUS != 0)) {
 		return c, errors.New("invalid PCAP time range")
@@ -85,6 +91,9 @@ func parseArgs(args []string, getenv func(string) string) (config, error) {
 
 func run(ctx context.Context, c config, out, summary io.Writer) error {
 	s := newStream(c, out)
+	if c.traceReplay {
+		s.trace = bufio.NewWriter(out)
+	}
 	var client *sender
 	var queue *delivery
 	if c.post {
@@ -143,6 +152,9 @@ func run(ctx context.Context, c config, out, summary io.Writer) error {
 	}
 
 	err := captureSource(ctx, c, s)
+	if s.trace != nil {
+		err = errors.Join(err, s.trace.Flush())
+	}
 	if client != nil {
 		close(pulses)
 		if queue != nil {

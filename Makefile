@@ -14,6 +14,7 @@ generate:
 
 verify: generate
 	go test -mod=readonly ./...
+	CGO_ENABLED=0 go test -mod=readonly -c -trimpath -o build/rules.test ./cmd/analyzer
 	CGO_ENABLED=0 go build -mod=readonly -trimpath -o build/ml-nids-agent ./cmd/agent
 	CGO_ENABLED=0 go build -mod=readonly -trimpath -o build/ml-nids-analyzer ./cmd/analyzer
 	PYTHONPATH=build/python python -m pytest -q tests
@@ -46,13 +47,19 @@ check-training: check
 	PYTHONPATH=build/python python -m ml.training.prepare
 	diff -u docs/experiments/training.json build/training/report.json
 
-.PHONY: windows-training
+.PHONY: windows-training windows-transfer windows-slow
+windows-slow:
+	python3 -m scripts.pack_training --slow
+
+windows-transfer:
+	python3 -m scripts.pack_training --transfer
+
 windows-training:
 	docker build -f tools/check.Dockerfile --target windows-binaries --output type=local,dest=build/win-amd64 .
 	python3 -m scripts.pack_training
 
 .PHONY: images check-compose check-kubernetes
-NIDS_VERSION ?= 0.15.0
+NIDS_VERSION ?= 0.16.2
 images: check
 	@set -e; for target in ml analyzer web migrate agent; do \
 		docker build -f tools/check.Dockerfile --target $$target -t ml-nids/$$target:$(NIDS_VERSION) .; \

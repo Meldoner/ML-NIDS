@@ -1,15 +1,41 @@
 {
   "sha256": {
-    "isolation-forest.joblib": "0dc2fbbfce8f868218fe714c19855a0fe903674cbbee985e27c24ef9d1f53c99",
-    "lightgbm.txt": "ed8e9507e5c1a8336eb5495e1c57d75fb345f01f6936a2e0a3467f2785d5a685"
+    "isolation-forest.joblib": "863d9eea7e66d840a9f8e2d64c3cfc9279d8992d56e8b1575b439357b19b6bdd",
+    "lightgbm.txt": "6426586580fd24e68df0f547e28ef211b222c5a653bd10f0ff898d343f971967"
   },
-  "classes": ["benign", "brute_force", "dos", "port_scan", "ddos"],
-  "thresholds": {"isolation_forest": 0.69, "lightgbm": 0.95, "lightgbm_immediate": 0.995},
+  "classes": [
+    "benign",
+    "brute_force",
+    "dos",
+    "port_scan",
+    "ddos"
+  ],
+  "thresholds": {
+    "isolation_forest": 0.69,
+    "lightgbm": {
+      "brute_force": {
+        "repeat": 0.998,
+        "immediate": 0.9998
+      },
+      "dos": {
+        "repeat": 0.9975,
+        "immediate": 0.9995
+      },
+      "port_scan": {
+        "repeat": 0.999,
+        "immediate": 0.9995
+      },
+      "ddos": {
+        "repeat": 0.9998,
+        "immediate": 0.9999
+      }
+    }
+  },
   "benign_p99": {
-    "packet_count": 663,
-    "source_hosts": 53,
-    "source_ports": 16,
-    "service_short_tcp_per_sec": 0.6,
-    "target_packets": 43210
+    "packet_count": 445.0,
+    "source_hosts": 112.0,
+    "source_ports": 73.0,
+    "service_short_tcp_per_sec": 0.4,
+    "target_packets": 36541.0
   }
 }

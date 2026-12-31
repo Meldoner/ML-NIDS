@@ -25,7 +25,7 @@ def run(folder):
     project = "nids-check-" + secrets.token_hex(8)
     env = dict(os.environ, NIDS_SECRETS=str(keys), NIDS_AGENT_PORT="0", NIDS_WEB_PORT="0", GRAFANA_PORT="0",
                NIDS_PCAP=str(root / "data/baseline/training-fri-scan.pcapng"),
-               NIDS_MODEL=str(root / "build/models-calibrated.zip"))
+               NIDS_MODEL=str(root / "build/models-slow.zip"))
     source = json.loads((root / "docs/experiments/training-sources.json").read_text())["fri-scan"]
     captures.sample(dict(source, episode="training-fri-scan"), None, fetch=False)
     config = ["docker", "compose", "-p", project, "-f", "deploy/compose/compose.yaml", "--profile", "monitor"]
@@ -135,11 +135,11 @@ def run(folder):
         compose("start", "--wait", "db")
         sql("ALTER TABLE paused RENAME TO review_audit")
         wait(lambda: metrics()["ml_nids_spool_records"] == "0", timeout=45)
-        assert sql("SELECT count(*) FROM episodes") == "34"
-        assert sql("SELECT count(*) FROM episodes WHERE payload->>'ml_status'='ready'") == "22"
+        assert sql("SELECT count(*) FROM episodes") == "30"
+        assert sql("SELECT count(*) FROM episodes WHERE payload->>'ml_status'='ready'") == "18"
         assert sql("SELECT episode_id,actor,review_status FROM review_audit") == episode_id + "|analyst|confirmed"
         assert sql("SELECT payload->>'episode_id' FROM episodes WHERE payload->>'review_status'='confirmed'") == episode_id
-        print("Recovered 34 episodes, 22 scored, exactly one review with original ID")
+        print("Recovered 30 episodes, 18 scored, exactly one review with original ID")
         restore()
         # Only the disposable project sees the candidate image and incompatible model.
         candidate = project + ":bad"
@@ -170,7 +170,7 @@ def run(folder):
         replay("rollback")
         wait(lambda: metrics()["ml_nids_ml_scored_intervals_total"] == "9263")
         wait(lambda: metrics()["ml_nids_spool_records"] == "0")
-        assert sql("SELECT count(*) FROM episodes") == "51" and sql("SELECT count(*) FROM review_audit") == "1"
+        assert sql("SELECT count(*) FROM episodes") == "45" and sql("SELECT count(*) FROM review_audit") == "1"
         print("Rolled back application image and model archive, verified login, history and both models")
     except Exception:
         print(compose("ps", "-a"))

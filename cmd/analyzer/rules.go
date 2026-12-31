@@ -26,7 +26,7 @@ func (s *source) check(o observation, f traffic.Stats) []finding {
 
 	if o.protocol == "TCP" {
 		if o.syn > 0 {
-			exceeds("syn_flood", "high", s.syn1, 50, secondUS, &s.nextSyn)
+			exceeds("syn_flood", "high", s.syn1-s.answered1, 50, secondUS, &s.nextSyn)
 		}
 		// ACK/SYN <= 0.2, including equality, without rounding.
 		if s.syn >= 50 && 5*s.ack <= s.syn && o.at >= s.nextRatio {
@@ -35,7 +35,7 @@ func (s *source) check(o observation, f traffic.Stats) []finding {
 				WindowMS: windowUS / 1000, Threshold: 50, Value: s.syn, ACK: new(s.ack), MaxRatio: 0.2}})
 		}
 	}
-	if o.protocol == "TCP" || o.protocol == "UDP" {
+	if o.probe {
 		if o.port != 0 {
 			if exceeds("port_scan", "medium", uint64(len(s.perPort)), 20, windowUS, &s.nextPorts) {
 				ports := slices.Sorted(maps.Keys(s.perPort))
@@ -51,7 +51,7 @@ func (s *source) check(o observation, f traffic.Stats) []finding {
 	}
 	switch o.protocol {
 	case "UDP":
-		exceeds("udp_flood", "medium", s.udp1, 200, secondUS, &s.nextUDP)
+		exceeds("udp_flood", "medium", s.udp[o.dst]-s.matched[o.dst], 200, secondUS, &s.nextUDP)
 	case "ICMP":
 		exceeds("icmp_flood", "medium", s.icmp1, 100, secondUS, &s.nextICMP)
 		if f.GetPayloadMax() > 1000 {

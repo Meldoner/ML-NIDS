@@ -21,13 +21,32 @@ type observation struct {
 	packets, syn, ack uint32
 	srcPort           uint16
 	closed            *serviceKey
+	probe             bool
+	udpPair           bool
+	opening           *synAttempt
+	attempt           *tcpAttempt
+}
+
+// Retransmissions share one outcome until the tuple is answered or expires.
+type tcpAttempt struct {
+	count    int
+	answered bool
+}
+
+// Unlike the five-second host counters, a flood needs evidence from the peer.
+type synAttempt struct {
+	packets  uint64
+	answered bool
 }
 
 type source struct {
-	packets, syn, ack uint64
-	syn1, udp1, icmp1 uint64
-	hosts             map[string]int
-	perPort           map[uint16]*hostScan
+	packets, syn, ack      uint64
+	syn1, answered1, icmp1 uint64
+	udp, matched           map[string]uint64
+	allHosts               map[string]int
+	allPorts               map[uint16]int
+	hosts                  map[string]int
+	perPort                map[uint16]*hostScan
 
 	nextSyn, nextUDP, nextICMP      int64
 	nextRatio, nextPorts, nextHosts int64
@@ -35,6 +54,7 @@ type source struct {
 
 type hostScan struct {
 	hosts map[string]int
+	total int // all attempts, including answered ones, for vertical scans
 	next  int64
 }
 
@@ -44,15 +64,19 @@ type target struct {
 }
 
 type windows struct {
-	active    []observation
-	short     int // index of first observation still in the one-second window
-	watermark int64
-	bySource  map[string]*source
-	byTarget  map[string]*target
-	byService map[serviceKey]*target
-	opened    map[tcpPair]int64
-	closed    map[serviceKey]int
-	readyAt   int64
+	active      []observation
+	short       int // index of first observation still in the one-second window
+	watermark   int64
+	bySource    map[string]*source
+	byTarget    map[string]*target
+	byService   map[serviceKey]*target
+	opened      map[socketPair]int64
+	pendingTCP  map[socketPair]*tcpAttempt
+	pendingSYN  map[socketPair]*synAttempt
+	udpRequests map[socketPair]int
+	udpVolume   map[socketPair]uint64
+	closed      map[serviceKey]int
+	readyAt     int64
 }
 
 // Snapshot at the current interval. Only selected counts go into the ML input.
@@ -68,10 +92,97 @@ type windowStats struct {
 }
 
 func decrement[K comparable](counts map[K]int, key K) {
-	counts[key]--
+	subtract(counts, key, 1)
+}
+
+func subtract[K comparable](counts map[K]int, key K, n int) {
+	counts[key] -= n
 	if counts[key] == 0 {
 		delete(counts, key)
 	}
+}
+
+// Only evidence already seen on this socket can discount a normal SYN.
+// Neither ACK alone nor a reset demonstrates application traffic.
+func (w *windows) trackTCP(o *observation, i traffic.Interval) {
+	if i.Protocol != "TCP" || i.Partial || i.SrcPort == nil || i.DstPort == nil {
+		return
+	}
+	f := i.Stats
+	if o.syn > 0 && f.GetNullFlagCount() == 0 && f.GetXmasFlagCount() == 0 && *f.FinOnlyCount == 0 {
+		key := o.pair()
+		if w.pendingTCP[key] == nil {
+			w.pendingTCP[key] = &tcpAttempt{}
+		}
+		o.attempt = w.pendingTCP[key]
+		o.attempt.count++
+		// An ACK from the peer cannot validate a SYN already reported with a reset.
+		if f.GetRstCount() == 0 && key != o.reverse() {
+			if w.pendingSYN[key] == nil {
+				w.pendingSYN[key] = &synAttempt{}
+			}
+			o.opening = w.pendingSYN[key]
+			o.opening.packets += uint64(o.syn)
+		}
+	}
+	if o.ack == 0 || f.GetPayloadBytes() == 0 {
+		return
+	}
+	// Server data counts even if the same summary contains a later reset.
+	if key := o.reverse(); w.pendingSYN[key] != nil {
+		a := w.pendingSYN[key]
+		w.bySource[key.client].answered1 += a.packets
+		a.answered = true
+		delete(w.pendingSYN, key)
+	}
+	if f.GetRstCount() != 0 {
+		return
+	}
+	for _, key := range [...]socketPair{o.pair(), o.reverse()} {
+		if a := w.pendingTCP[key]; a != nil {
+			s := w.bySource[key.client]
+			subtract(s.hosts, key.server, a.count)
+			if key.dst != 0 {
+				subtract(s.perPort[key.dst].hosts, key.server, a.count)
+			}
+			a.answered = true
+			delete(w.pendingTCP, key)
+		}
+	}
+}
+
+// A reply can explain at most two datagrams on the very same socket pair.
+// Update both directional totals on insertion and expiry, including reply-first traffic.
+func (w *windows) updateUDP(o observation, expire bool) {
+	if !o.udpPair {
+		return
+	}
+	key, reverse := o.pair(), o.reverse()
+	before, replies := w.udpVolume[key], w.udpVolume[reverse]
+	after := before + uint64(o.packets)
+	if expire {
+		after = before - uint64(o.packets)
+	}
+	if after == 0 {
+		delete(w.udpVolume, key)
+	} else {
+		w.udpVolume[key] = after
+	}
+	if replies == 0 {
+		return
+	}
+	adjust := func(pair socketPair, old, next uint64) {
+		s := w.bySource[pair.client]
+		if s.matched == nil {
+			s.matched = make(map[string]uint64)
+		}
+		s.matched[pair.server] = s.matched[pair.server] - old + next
+		if s.matched[pair.server] == 0 {
+			delete(s.matched, pair.server)
+		}
+	}
+	adjust(key, min(before, 2*replies), min(after, 2*replies))
+	adjust(reverse, min(replies, 2*before), min(replies, 2*after))
 }
 
 func addTarget[K comparable](index map[K]*target, key K, o observation) *target {
@@ -100,6 +211,14 @@ func (w *windows) expire(now int64) {
 		o := w.active[w.short]
 		s := w.bySource[o.src]
 		s.syn1 -= uint64(o.syn)
+		if a := o.opening; a != nil {
+			a.packets -= uint64(o.syn)
+			if a.answered {
+				s.answered1 -= uint64(o.syn)
+			} else if a.packets == 0 {
+				delete(w.pendingSYN, o.pair())
+			}
+		}
 		if o.syn > 0 {
 			key := o.pair()
 			if w.opened[key] == o.at {
@@ -108,7 +227,11 @@ func (w *windows) expire(now int64) {
 		}
 		switch o.protocol {
 		case "UDP":
-			s.udp1 -= uint64(o.packets)
+			w.updateUDP(o, true)
+			s.udp[o.dst] -= uint64(o.packets)
+			if s.udp[o.dst] == 0 {
+				delete(s.udp, o.dst)
+			}
 		case "ICMP":
 			s.icmp1 -= uint64(o.packets)
 		}
@@ -129,11 +252,31 @@ func (w *windows) expire(now int64) {
 		s.syn -= uint64(o.syn)
 		s.ack -= uint64(o.ack)
 		if o.protocol == "TCP" || o.protocol == "UDP" {
-			decrement(s.hosts, o.dst)
+			decrement(s.allHosts, o.dst)
+			if o.port != 0 {
+				decrement(s.allPorts, o.port)
+			}
+		}
+		if o.probe {
+			if o.protocol == "UDP" {
+				decrement(w.udpRequests, o.pair())
+			}
+			if a := o.attempt; a == nil || !a.answered {
+				decrement(s.hosts, o.dst)
+				if o.port != 0 {
+					decrement(s.perPort[o.port].hosts, o.dst)
+				}
+				if a != nil {
+					a.count--
+					if a.count == 0 {
+						delete(w.pendingTCP, o.pair())
+					}
+				}
+			}
 			if o.port != 0 {
 				h := s.perPort[o.port]
-				decrement(h.hosts, o.dst)
-				if len(h.hosts) == 0 {
+				h.total--
+				if h.total == 0 {
 					delete(s.perPort, o.port)
 				}
 			}
@@ -151,7 +294,11 @@ func (w *windows) observe(i traffic.Interval) (windowStats, []finding) {
 		w.bySource = make(map[string]*source)
 		w.byTarget = make(map[string]*target)
 		w.byService = make(map[serviceKey]*target)
-		w.opened = make(map[tcpPair]int64)
+		w.opened = make(map[socketPair]int64)
+		w.pendingTCP = make(map[socketPair]*tcpAttempt)
+		w.pendingSYN = make(map[socketPair]*synAttempt)
+		w.udpRequests = make(map[socketPair]int)
+		w.udpVolume = make(map[socketPair]uint64)
 		w.closed = make(map[serviceKey]int)
 		w.readyAt = i.Start + windowUS + secondUS
 	}
@@ -166,14 +313,24 @@ func (w *windows) observe(i traffic.Interval) (windowStats, []finding) {
 	if i.DstPort != nil {
 		o.port = *i.DstPort
 	}
-	if i.Protocol == "TCP" && i.SrcPort != nil {
+	if i.SrcPort != nil {
 		o.srcPort = *i.SrcPort
+	}
+	if i.Protocol == "TCP" && i.SrcPort != nil {
 		o.closed = w.shortConnection(o, i)
 	}
-	w.active = append(w.active, o)
+	// A server talking to many clients is not initiating connections to them.
+	// SYN+ACK has its own counter. Keep all traffic in the model's v2 context.
+	o.probe = i.Protocol == "TCP" && (o.syn > 0 ||
+		f.GetNullFlagCount() > 0 || f.GetXmasFlagCount() > 0 || *f.FinOnlyCount > 0)
+	// UDP has no handshake. Count the first direction of each exchange.
+	if i.Protocol == "UDP" && w.udpRequests[o.reverse()] == 0 {
+		o.probe = true
+		w.udpRequests[o.pair()]++
+	}
 	s := w.bySource[o.src]
 	if s == nil {
-		s = &source{hosts: make(map[string]int), perPort: make(map[uint16]*hostScan)}
+		s = &source{allHosts: make(map[string]int), allPorts: make(map[uint16]int)}
 		w.bySource[o.src] = s
 	}
 	s.packets += uint64(o.packets)
@@ -182,11 +339,26 @@ func (w *windows) observe(i traffic.Interval) (windowStats, []finding) {
 	s.syn1 += uint64(o.syn)
 	switch o.protocol {
 	case "UDP":
-		s.udp1 += uint64(o.packets)
+		if s.udp == nil {
+			s.udp = make(map[string]uint64)
+		}
+		s.udp[o.dst] += uint64(o.packets)
+		o.udpPair = !i.Partial && i.SrcPort != nil && i.DstPort != nil && o.pair() != o.reverse()
+		w.updateUDP(o, false)
 	case "ICMP":
 		s.icmp1 += uint64(o.packets)
 	}
 	if o.protocol == "TCP" || o.protocol == "UDP" {
+		s.allHosts[o.dst]++
+		if o.port != 0 {
+			s.allPorts[o.port]++
+		}
+	}
+	if o.probe {
+		if s.hosts == nil {
+			s.hosts = make(map[string]int)
+			s.perPort = make(map[uint16]*hostScan)
+		}
 		s.hosts[o.dst]++
 		if o.port != 0 {
 			h := s.perPort[o.port]
@@ -195,12 +367,15 @@ func (w *windows) observe(i traffic.Interval) (windowStats, []finding) {
 				s.perPort[o.port] = h
 			}
 			h.hosts[o.dst]++
+			h.total++
 		}
 	}
+	w.trackTCP(&o, i)
+	w.active = append(w.active, o)
 	dst := addTarget(w.byTarget, o.dst, o)
 	svc := addTarget(w.byService, o.serviceKey, o)
 	stats := windowStats{
-		WindowMS: windowUS / 1000, SourcePackets: s.packets, SourcePorts: len(s.perPort), SourceHosts: len(s.hosts),
+		WindowMS: windowUS / 1000, SourcePackets: s.packets, SourcePorts: len(s.allPorts), SourceHosts: len(s.allHosts),
 		TargetPackets: dst.packets, TargetSources: len(dst.sources),
 		ServicePackets: svc.packets, ServiceSources: len(svc.sources),
 	}

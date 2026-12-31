@@ -116,6 +116,7 @@ def exercise(tmp, client, sql, base, key, token, grafana, prom, password, operat
     assert client.post(base + "/api/v2/heartbeat", json=h, headers=headers, timeout=3).status_code == 204
     sample = json.loads((ROOT / "contracts/examples/traffic-v2.json").read_text())
     row, = sample["intervals"]
+    row["stats"].update(syn_count=1, ack_count=2)
     sample["intervals"] = [dict(row, interval_id=str(i), dst_port=i) for i in range(1, 22)]
 
     def send(run):
