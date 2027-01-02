@@ -4,7 +4,7 @@
 
 **Что работает.** Go преобразует проверенный интервал v2 в 22 признака потока. [Вход модели версии 2](#вход-модели-версии-2) дополняет их четырьмя показателями за пять секунд. Тест передаёт двоичное сообщение между Go и Python и сверяет ответ. [Локальный HTTP v2](./experiments/go-scan.md) принимает сводки и запускает [девять исходных правил](./experiments/go-rules.md) и [два правила по цели](./experiments/targets.md). В режиме с PostgreSQL анализатор сохраняет карточку и передаёт её в [журнал угроз](./experiments/dashboard.md). [Клиент gRPC](../cmd/analyzer/ml.go) передаёт порции в локальный сервис ML. [Проверены оба порядка](./experiments/signals.md) поступления правила и оценки.
 
-![Локальный HTTP v2, PostgreSQL, веб-панель и план подключения ML](./diagrams/contracts.svg)
+![ML-NIDS 0.16.7. Приём сводок v2, независимые оценки ML, доставка в PostgreSQL и восстановление журнала](./diagrams/contracts.svg)
 
 [Исходник PlantUML](./diagrams/contracts.puml) · [Схемы HTTP и эпизода](../contracts/openapi.yaml) · [Метод PredictBatch](../contracts/proto/nids/v1/predict.proto)
 

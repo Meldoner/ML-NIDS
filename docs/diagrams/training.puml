@@ -1,5 +1,5 @@
 @startuml
-title ML-NIDS · подготовка данных для моделей
+title Этап 11 · подготовка примеров CIC-IDS2017
 skinparam shadowing false
 skinparam defaultFontName DejaVu Sans
 skinparam componentStyle rectangle

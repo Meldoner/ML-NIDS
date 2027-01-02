@@ -1,5 +1,5 @@
 @startuml
-title ML-NIDS · проверка порога и повторной доставки
+title Этап 4 · проверка порога и повторной доставки
 hide footbox
 skinparam shadowing false
 skinparam defaultFontName DejaVu Sans

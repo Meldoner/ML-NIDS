@@ -1,6 +1,6 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-**[Пилотный комплект 0.16.7](docs/pilot.md)** · [Запуск и восстановление](docs/deployment.md) · [Результаты приёмки](docs/experiments/final.md) · [Архитектура](docs/architecture-arc42.md)
+**[Соответствие требованиям диплома](docs/experiments/acceptance-summary.md)** · [Пилотный комплект 0.16.7](docs/pilot.md) · [Запуск и восстановление](docs/deployment.md) · [Результаты приёмки](docs/experiments/final.md) · [Архитектура](docs/architecture-arc42.md)
 
 В `main` разрабатывается дипломная версия для одного сетевого сегмента. [Агент Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux либо из PCAP и PCAPNG. [Анализатор Go](cmd/analyzer/main.go) принимает сводки v2, распознаёт повторы и сразу показывает срабатывания [девяти исходных правил](docs/experiments/go-rules.md) и [двух правил по цели](docs/experiments/targets.md). [Сервис Python](ml/service/detector.py) независимо оценивает интервалы с помощью Isolation Forest и LightGBM. Поздний результат дополняет карточку. Для сигналов без правил есть журнал «Аномалии ML».
 

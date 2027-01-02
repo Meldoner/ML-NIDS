@@ -2,7 +2,7 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Как ML-NIDS собирает карточку эпизода</title>
+<title>ML-NIDS 0.16.7 · от трафика до карточки</title>
 <style>
 :root{color-scheme:light dark;--background:Canvas;--foreground:CanvasText;--viz-series-1:light-dark(#116a73,#77d7d4);--viz-series-2:light-dark(#6945ab,#c9affd);--edge:color-mix(in srgb,var(--foreground) 47%,var(--background));--rule:color-mix(in srgb,var(--foreground) 20%,var(--background));--fine:color-mix(in srgb,var(--foreground) 74%,var(--background));--side:color-mix(in srgb,var(--foreground) 6%,var(--background))}
 body{margin:0;color:var(--foreground);background:var(--background);font:14px/1.4 system-ui,sans-serif}
@@ -23,7 +23,7 @@ h2{font-size:15px;line-height:1.35;font-weight:600;margin:0 0 3px}small{font-siz
 .foot strong{display:block;color:var(--foreground);font-weight:550;margin-bottom:2px}
 @media(max-width:445px){.stage{grid-template-columns:90px minmax(0,1fr);gap:10px}.fork{margin:0 3px}.foot{gap:10px}.fork h2{font-size:13px}.fork small,.twins{font-size:12px}.stage small{font-size:12px}.stage h2{font-size:14px}}
 </style>
-<figure aria-label="Целевая схема ML-NIDS. Анализатор публикует тревогу от правила, не ожидая Python. Каждая модель также может создать карточку.">
+<figure aria-label="ML-NIDS 0.16.7. Анализатор публикует тревогу от правила, не ожидая Python. Каждая модель также может создать карточку.">
 <div class="stage">
 <svg viewBox="0 0 120 62" aria-hidden="true">
 <defs><marker id="head" orient="auto" markerUnits="userSpaceOnUse" refX="8" refY="5" markerWidth="10" markerHeight="10"><path d="M1 1L8 5 1 9" stroke="context-stroke" fill="none" stroke-width="1.5"/></marker></defs>
@@ -33,7 +33,7 @@ h2{font-size:15px;line-height:1.35;font-weight:600;margin:0 0 3px}small{font-siz
 <path d="M5 43H14V47H5Z M19 43H28V47H19Z M33 43H42V47H33Z M47 43H56V47H47Z"/>
 <path class="packet" d="M67 45H70M76 45H78M9 22H23L29 12 38 29 45 9 52 22H74"/>
 </g></svg>
-<div><h2>Агент на Go</h2><small>Зеркальный порт или запись PCAP</small><small>Пакеты, байты и флаги по интервалам</small></div>
+<div><h2>Агент на Go</h2><small>Интерфейс Linux или PCAP / PCAPNG</small><small>Пакеты, байты и флаги по интервалам</small></div>
 </div>
 <svg class="step" aria-hidden="true"><line x1="50%" x2="50%" y1="5" y2="27" marker-end="url(#head)"/></svg>
 <div class="stage">
@@ -45,14 +45,14 @@ h2{font-size:15px;line-height:1.35;font-weight:600;margin:0 0 3px}small{font-siz
 <path class="packet" d="M13 16H20M31 16H39M13 27H20M49 27H56M31 39H39"/>
 <path class="model" d="M67 16H71M67 27H71M67 39H71"/>
 </g></svg>
-<div><h2>Анализатор на Go</h2><small>Сводки потоков без повторов</small><small>Временные окна и признаки</small></div>
+<div><h2>Анализатор на Go</h2><small>Проверка повторов порций v2</small><small>Окна по времени захвата · 26 признаков</small></div>
 </div>
 <svg class="split" aria-hidden="true">
 <g stroke="var(--viz-series-1)"><line x1="50%" x2="25%" y1="7" y2="21"/><line x1="25%" x2="25%" y1="21" y2="39" marker-end="url(#head)"/></g>
 <g stroke="var(--viz-series-2)"><line x1="50%" x2="75%" y1="7" y2="21" stroke-dasharray="4 4"/><line x1="75%" x2="75%" y1="21" y2="39" marker-end="url(#head)"/></g></svg>
 <div class="branch">
-<div class="fork rule"><h2>Правила · Go</h2><small>Девять проверок</small><small>Порог и наблюдения</small><span class="hint">Показать сразу</span></div>
-<div class="fork ml"><h2>Модели · Python</h2><div class="twins"><span>Isolation Forest</span><span>LightGBM</span></div><small>Независимые оценки</small><span class="hint">По мере готовности</span></div>
+<div class="fork rule"><h2>Правила · Go</h2><small>11 правил</small><small>9 исходных и 2 по цели</small><span class="hint">Показать сразу</span></div>
+<div class="fork ml"><h2>Модели · Python</h2><div class="twins"><span>Isolation Forest</span><span>LightGBM</span></div><small>Независимые оценки</small><span class="hint">Асинхронно</span></div>
 </div>
 <svg class="join" aria-hidden="true">
 <g stroke="var(--viz-series-1)"><line x1="25%" x2="25%" y1="5" y2="21"/><line x1="25%" x2="48%" y1="21" y2="38" marker-end="url(#head)"/></g>
@@ -65,7 +65,7 @@ h2{font-size:15px;line-height:1.35;font-weight:600;margin:0 0 3px}small{font-siz
 <path class="packet" d="M18 22H38M18 26H30M18 34H34"/>
 <path class="model" d="M18 44H29M18 53H38"/>
 </svg>
-<div><h2>Карточка эпизода</h2><small>Go API объединяет сигналы</small><small>Аналитик проверяет их в веб-панели</small></div>
+<div><h2>Карточка эпизода</h2><small>При объединении сохраняются ID и решение</small><small>Без правила сигнал попадает в «Аномалии ML»</small></div>
 </div>
 <div class="foot">
 <div><strong>История и аудит</strong>Из очереди на диске в PostgreSQL. Сводки хранятся отдельно.</div>
