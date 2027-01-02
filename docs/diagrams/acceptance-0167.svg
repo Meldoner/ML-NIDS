@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="530" viewBox="0 0 920 530" role="img">
+<title>Обнаружение атак и первые показы самостоятельных карточек ML</title>
+<rect width="920" height="530" fill="#f7fafc"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#152e46" font-size="16">
+<text x="28" y="40" font-size="21" font-weight="bold">Обнаруженные эпизоды атак</text>
+<text x="888" y="40" text-anchor="end" fill="#445f74">ML-NIDS 0.16.7</text>
+<text x="28" y="92">Правила</text>
+<rect x="272" y="76" width="460" height="20" rx="4" fill="#e1e9ef"/>
+<rect x="272" y="76" width="322.00" height="20" rx="4" fill="#275c90"/>
+<text x="752" y="92" font-weight="bold">7 из 10</text>
+<text x="28" y="134">Обе модели</text>
+<rect x="272" y="118" width="460" height="20" rx="4" fill="#e1e9ef"/>
+<rect x="272" y="118" width="414.00" height="20" rx="4" fill="#275c90"/>
+<text x="752" y="134" font-weight="bold">9 из 10</text>
+<text x="28" y="176">Правила и обе модели</text>
+<rect x="272" y="160" width="460" height="20" rx="4" fill="#e1e9ef"/>
+<rect x="272" y="160" width="414.00" height="20" rx="4" fill="#275c90"/>
+<text x="752" y="176" font-weight="bold">9 из 10</text>
+<text x="28" y="216" font-size="14" fill="#445f74">Контрольные записи. Эпизод учитывается один раз независимо от числа сигналов.</text>
+<path d="M28 247H892" stroke="#b8cad5"/>
+<text x="28" y="291" font-size="21" font-weight="bold">Новые карточки ML, показанные за 2 секунды</text>
+<text x="28" y="345">Темп 1×</text>
+<rect x="272" y="329" width="460" height="20" rx="4" fill="#e1e9ef"/>
+<rect x="272" y="329" width="460.00" height="20" rx="4" fill="#087569"/>
+<text x="752" y="345" font-weight="bold">99/99 · 100,0 %</text>
+<text x="28" y="387">Темп 7×</text>
+<rect x="272" y="371" width="460" height="20" rx="4" fill="#e1e9ef"/>
+<rect x="272" y="371" width="441.41" height="20" rx="4" fill="#087569"/>
+<text x="752" y="387" font-weight="bold">95/99 · 96,0 %</text>
+<text x="28" y="429">Темп 8×</text>
+<rect x="272" y="413" width="460" height="20" rx="4" fill="#e1e9ef"/>
+<rect x="272" y="413" width="413.54" height="20" rx="4" fill="#b74b15"/>
+<text x="752" y="429" font-weight="bold">89/99 · 89,9 %</text>
+<path d="M709 315V446" stroke="#152e46" stroke-dasharray="4 3" stroke-width="2"/>
+<text x="709" y="467" text-anchor="middle" font-size="14">Цель 95 %</text>
+<text x="28" y="503" font-size="14" fill="#445f74">40 повторов training-fri-scan. Два окна Chrome, временная БД в памяти. Пропуски включены.</text>
+</g>
+</svg>

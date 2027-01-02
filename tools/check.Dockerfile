@@ -1,3 +1,4 @@
+ARG ML_RUNTIME=ml-deps
 FROM golang:1.26.12-bookworm AS go-tools
 RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 && \
     go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
@@ -45,13 +46,33 @@ COPY --from=cross /work/build/*.exe /
 COPY --from=cross /work/build/python/nids/v1/predict_pb2.py /python/nids/v1/
 
 # Deployment targets consume only the outputs of this build.
-FROM python:3.13.1-slim-bookworm AS ml
+FROM python:3.13.1-slim-bookworm AS ml-deps
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 COPY tools/model-requirements.txt tools/training-requirements.txt tools/requirements.lock /tmp/
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/* && \
     grep -Eh '^(numpy|scipy|joblib|scikit-learn|lightgbm|grpcio|protobuf)==' /tmp/*requirements* > /tmp/serve.txt && \
     pip install --no-cache-dir --only-binary=:all: -r /tmp/serve.txt && pip check
+
+# An explicitly selected local ML-NIDS runtime must match the pinned environment.
+FROM ${ML_RUNTIME} AS ml
+WORKDIR /app
+RUN --network=none --mount=type=bind,source=tools,target=/pins python - <<'PY'
+from importlib.metadata import version
+from pathlib import Path
+import sys
+if sys.version_info[:3] != (3, 13, 1):
+    raise SystemExit("different Python runtime")
+pins = {}
+for name in ("model-requirements.txt", "training-requirements.txt", "requirements.lock"):
+    source = Path("/pins", name)
+    if not Path("/tmp", name).is_file() or source.read_bytes() != Path("/tmp", name).read_bytes():
+        raise SystemExit("different dependency list: " + name)
+    pins.update(line.split("==") for line in source.read_text().splitlines() if "==" in line)
+for package in ("numpy", "scipy", "joblib", "scikit-learn", "lightgbm", "grpcio", "protobuf"):
+    if version(package) != pins[package]:
+        raise SystemExit("different installed version: " + package)
+PY
 COPY --from=verify /work/build/python/nids/ nids/
 COPY ml/features.py ml/
 COPY ml/service/ ml/service/

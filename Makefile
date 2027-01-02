@@ -20,7 +20,7 @@ verify: generate
 	PYTHONPATH=build/python python -m pytest -q tests
 	python scripts/check_links.py
 	mkdir -p build/diagrams
-	java -Djava.awt.headless=true -jar "$(PLANTUML_JAR)" -failfast2 -tsvg -o "$(CURDIR)/build/diagrams" docs/diagrams/*.puml
+	java -Djava.awt.headless=true -jar "$(PLANTUML_JAR)" -failfast2 -tsvg -o "$(CURDIR)/build/diagrams" docs/diagrams/*.puml docs/diagram.puml docs/class.puml
 
 .PHONY: check-dashboard
 check-dashboard: check
@@ -68,7 +68,7 @@ windows-training:
 NIDS_VERSION ?= 0.16.7
 images: check
 	@set -e; for target in ml analyzer web migrate agent; do \
-		docker build -f tools/check.Dockerfile --target $$target -t ml-nids/$$target:$(NIDS_VERSION) .; \
+		docker build -f tools/check.Dockerfile $(if $(ML_RUNTIME),--build-arg ML_RUNTIME) --target $$target -t ml-nids/$$target:$(NIDS_VERSION) .; \
 	done
 
 check-compose: images

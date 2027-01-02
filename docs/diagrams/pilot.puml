@@ -1,0 +1,43 @@
+@startuml
+title ML-NIDS 0.16.7 · от записи до решения аналитика
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam sequence {
+  ArrowColor #33556f
+  LifeLineBorderColor #64748b
+  ParticipantBackgroundColor #e5f1fb
+  ParticipantBorderColor #456986
+}
+hide footbox
+participant "Агент Go" as Agent
+participant "Анализатор Go" as A
+participant "Сервис ML" as ML
+database "PostgreSQL" as DB
+participant "Панель" as UI
+actor "Аналитик" as User
+Agent -> A : сводки v2 · HTTPS
+A -> A : проверка повтора и правила
+opt Сработало правило
+  A -> UI : «Угрозы» · SSE
+end
+opt Полное окно и доступен сервис ML
+  A -> ML : PredictBatch · 26 признаков
+  ML --> A : две независимые оценки
+  alt Правило уже создало карточку
+    A -> UI : дополнить карточку с прежним ID
+  else Сигнал только от модели
+    A -> UI : «Аномалии ML»
+  end
+end
+note over A, UI
+  Если правило сработает позже, изменится журнал.
+  ID эпизода и решение сохранятся.
+end note
+User -> UI : проверить основания и принять решение
+UI -> A : решение и ревизия карточки
+A -> A : права, ревизия, запись в очередь
+A --> UI : принято в очередь
+A -> DB : статус и аудит вместе
+DB --> A : запись подтверждена
+A -> UI : обновление и история решения
+@enduml

@@ -1,4 +1,4 @@
-"""Verify stage 15 in an isolated Compose project with disposable volumes."""
+"""Exercise the pilot demo and recovery in an isolated Compose project with disposable volumes."""
 import base64
 import hashlib
 import json
@@ -104,8 +104,15 @@ def run(folder):
             wait(lambda: metrics()["ml_nids_ml_scored_intervals_total"] == "9263")
             wait(lambda: metrics()["ml_nids_spool_records"] == "0")
             expect(page.locator(".row")).to_have_count(15)
+            scans = page.locator(".row").filter(has_text="Сканирование портов").filter(has_text="Правило + ML")
+            scans.first.click(timeout=10000)
             card = page.locator("article")
+            expect(card.locator("h2")).to_have_text("Сканирование портов")
+            expect(card.locator(".predictions strong")).to_have_count(2)
+            expect(card.locator(".predictions .positive")).to_contain_text("Сигнал")
             episode_id = card.get_attribute("data-episode-id")
+            assert episode_id
+            print("Selected", card.locator("h2").inner_text(), "with two model scores", episode_id)
             # Leave accounts readable and interrupt just the audit write.
             sql("ALTER TABLE review_audit RENAME TO paused")
             card.get_by_role("button", name="Подтвердить угрозу").click()
@@ -172,6 +179,22 @@ def run(folder):
         wait(lambda: metrics()["ml_nids_spool_records"] == "0")
         assert sql("SELECT count(*) FROM episodes") == "45" and sql("SELECT count(*) FROM review_audit") == "1"
         print("Rolled back application image and model archive, verified login, history and both models")
+        # A fresh browser must find the original episode and the persisted decision after recovery.
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel="chrome", args=["--ignore-certificate-errors-spki-list=" + pin])
+            page = browser.new_page()
+            login(page, web, password)
+            page.locator(f'.row[data-row-id="{episode_id}"]').click(timeout=10000)
+            card = page.locator("article")
+            expect(card).to_have_attribute("data-episode-id", episode_id)
+            expect(card.locator(".tag")).to_have_text("Подтверждено")
+            expect(card.locator(".predictions strong")).to_have_count(2)
+            card.get_by_text("История решений", exact=True).click()
+            expect(card.locator(".entry")).to_have_count(1)
+            expect(card.locator(".entry strong")).to_have_text("analyst")
+            expect(card.locator(".entry")).to_contain_text("Подтверждено")
+            browser.close()
+        print("Verified original episode ID, both scores and one confirmed decision in a new browser session")
     except Exception:
         print(compose("ps", "-a"))
         print(compose("logs", "--tail", "8", "analyzer", "web", "ml", "migrate"))

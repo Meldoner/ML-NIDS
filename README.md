@@ -1,6 +1,8 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит срабатывания [девяти исходных правил](docs/experiments/go-rules.md) и [двух правил по цели](docs/experiments/targets.md), историю, основания тревог и статистику по источнику, цели и сервису. Подготовлена [выборка для ML](docs/experiments/training.md). Для обучения подготовлен пакет под Windows 11 x64. [Сервис ML на Python](docs/experiments/inference.md) принимает порции по gRPC. [Анализатор дополняет карточки правил](docs/experiments/signals.md) оценками обеих моделей и отдельно показывает сигналы без правил.
+**[Пилотный комплект 0.16.7](docs/pilot.md)** · [Запуск и восстановление](docs/deployment.md) · [Результаты приёмки](docs/experiments/final.md) · [Архитектура](docs/architecture-arc42.md)
+
+В `main` разрабатывается дипломная версия для одного сетевого сегмента. [Агент Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux либо из PCAP и PCAPNG. [Анализатор Go](cmd/analyzer/main.go) принимает сводки v2, распознаёт повторы и сразу показывает срабатывания [девяти исходных правил](docs/experiments/go-rules.md) и [двух правил по цели](docs/experiments/targets.md). [Сервис Python](ml/service/detector.py) независимо оценивает интервалы с помощью Isolation Forest и LightGBM. Поздний результат дополняет карточку. Для сигналов без правил есть журнал «Аномалии ML».
 
 **Курсовая работа на Python** сохранена в ветке [`coursework-python`](https://github.com/Meldoner/ML-NIDS/tree/coursework-python) на коммите `924fe51`. В ней находятся агент Scapy, анализатор FastAPI, девять правил, Docker Compose с InfluxDB и Grafana и [инструкция запуска](https://github.com/Meldoner/ML-NIDS/blob/coursework-python/USAGE.md). [Как повторить сравнение](docs/experiments/README.md).
 
@@ -12,17 +14,20 @@
 
 [Первый запуск и восстановление](docs/deployment.md) · [Проверка с отказом PostgreSQL](docs/experiments/deployment.md) · [Манифесты Kubernetes](deploy/kubernetes/kustomization.yaml)
 
-Тег образов по умолчанию — `0.16.7`. Для стенда на Linux нужны Docker Compose, Make, Python 3, OpenSSL и локальный архив `build/models-early.zip` из [этапа 16](docs/experiments/early.md#воспроизведение). Для демонстрации подготовьте `data/baseline/training-fri-scan.pcapng` из [этапа 11](docs/experiments/training.md). Образы собираются без весов и записей трафика.
+Для [запуска из готовых образов](docs/pilot.md#запуск-с-готовыми-образами) пропустите сборку и используйте отдельную инструкцию.
+
+Тег образов по умолчанию — `0.16.7`. Для стенда на Linux нужны Docker Compose, Make, Python 3, OpenSSL и локальный архив `build/models-early.zip` из [этапа 16](docs/experiments/early.md#воспроизведение). Для демонстрации нужна запись `data/baseline/training-fri-scan.pcapng` из [этапа 11](docs/experiments/training.md). Оба файла уже есть в [пилотном комплекте](docs/pilot.md). В сами образы они не встраиваются. Для сборки нужны доступ к источникам зависимостей либо заполненный кеш и место под образы сверх резерва 14 ГиБ.
 
 ```bash
+export COMPOSE_FILE=deploy/compose/compose.yaml
 make images
 python3 -m scripts.compose_secrets
-docker compose -f deploy/compose/compose.yaml --profile monitor up -d --wait
+docker compose --profile monitor up -d --wait
 ```
 
-Секреты генерируются только перед первым запуском. [Создайте администратора](docs/deployment.md#первый-запуск), войдите в [панель](https://localhost:8443/) и добавьте аналитика. Для подачи записи выполните `docker compose -f deploy/compose/compose.yaml --profile demo run --rm --no-deps replay`. Для сегмента предусмотрена служба Linux. Остановка через `docker compose -f deploy/compose/compose.yaml --profile '*' down` сохраняет тома.
+Секреты генерируются только перед первым запуском. [Создайте администратора](docs/deployment.md#первый-запуск), войдите в [панель](https://localhost:8443/) и добавьте аналитика. Для подачи записи выполните `docker compose --profile demo run --rm --no-deps replay`. Для сегмента предусмотрена служба Linux. Остановка через `docker compose --profile '*' down` сохраняет тома.
 
-Сквозной тест `make check-compose` использует временный проект. Для него нужны Chrome и зависимости из `tools/dashboard-requirements.txt`. Команда `make check-kubernetes` собирает конфигурацию и проверяет схемы без доступа к кластеру.
+Сквозной тест `make check-compose` использует временный проект. Для него нужны оба входных файла, OpenSSL, Chrome и зависимости из `tools/dashboard-requirements.txt`. [Сценарий](scripts/verify_compose.py) сам создаёт временные секреты, имитирует сбой и удаляет только собственные тестовые тома. Команда `make check-kubernetes` собирает конфигурацию и проверяет схемы без доступа к кластеру.
 
 ## Рабочая панель
 
@@ -30,7 +35,7 @@ docker compose -f deploy/compose/compose.yaml --profile monitor up -d --wait
 
 ![Обзор сегмента за последний час на тестовых данных](docs/experiments/overview.png)
 
-[Локальный запуск с PostgreSQL и пример карточки](docs/experiments/dashboard.md). Панель и API обслуживает один Go-анализатор. Для входа нужен персональный аккаунт. [Создание первого администратора, добавление аналитика и проверка прав](docs/experiments/access.md). Наблюдатель читает журнал, аналитик принимает решения, администратор управляет доступом. Роли совмещаются. Без `DATABASE_URL` анализатор выводит события в NDJSON, панель выключена.
+[Локальный запуск с PostgreSQL и пример карточки](docs/experiments/dashboard.md). При прямом запуске панель и API обслуживает один Go-анализатор. В Compose клиентскую часть отдаёт Nginx, который передаёт запросы панели анализатору. Для входа нужен персональный аккаунт. [Создание первого администратора, добавление аналитика и проверка прав](docs/experiments/access.md). Наблюдатель читает журнал, аналитик принимает решения, администратор управляет доступом. Роли совмещаются. Без `DATABASE_URL` анализатор выводит события в NDJSON, панель выключена.
 
 В режиме с БД [очередь результатов](docs/experiments/storage.md) сохраняет тревоги при отказе PostgreSQL. Отведите для `SPOOL_DIR` отдельный каталог на постоянном томе. Панель показывает состояние сенсора и пропуски в статистике. Сроки хранения сводок, карточек и аудита составляют 7, 90 и 180 суток.
 
