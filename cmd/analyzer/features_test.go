@@ -38,7 +38,7 @@ func TestModelExportMatchesHTTP(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := exportBatches(&input, &output, false, false); err != nil {
+	if err := exportBatches(&input, &output, false, false, false); err != nil {
 		t.Fatal(err)
 	}
 	var exported nids.PredictBatchRequest
@@ -130,7 +130,7 @@ func TestInvalidFeatureExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, data := range [][]byte{raw, []byte("{} {}"), []byte("{")} {
-		if exportBatches(bytes.NewReader(data), io.Discard, false, false) == nil {
+		if exportBatches(bytes.NewReader(data), io.Discard, false, false, false) == nil {
 			t.Fatal("accepted invalid agent input")
 		}
 	}
@@ -150,7 +150,7 @@ func TestTrainingPairsIncludeWarmup(t *testing.T) {
 	if err := enc.Encode(b); err != nil {
 		t.Fatal(err)
 	}
-	if err := exportBatches(&input, &output, true, false); err != nil {
+	if err := exportBatches(&input, &output, true, false, false); err != nil {
 		t.Fatal(err)
 	}
 	lines := bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n"))
@@ -170,7 +170,7 @@ func TestTrainingRulesIncludeWarmupAndClearMatches(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := exportBatches(&input, &output, true, true); err != nil {
+	if err := exportBatches(&input, &output, true, true, false); err != nil {
 		t.Fatal(err)
 	}
 	lines := bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n"))

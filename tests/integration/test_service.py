@@ -14,7 +14,7 @@ from nids.v1 import predict_pb2_grpc as rpc
 from ml import features
 from ml.service import detector as service
 from ml.service.__main__ import start
-from ml.training import train
+from ml.training import acceptance, train
 
 
 @contextmanager
@@ -86,6 +86,37 @@ def test_thresholds_are_inclusive_without_cross_request_confirmation():
     assert last.lightgbm.predicted_class == "benign" and not last.lightgbm.triggered
     assert list(first.deviations) == [pb.Deviation(feature="source_ports", value=74, benign_p99=73)]
     assert not second.deviations
+
+
+def test_bulk_threshold_matches_replay_and_preserves_lightgbm():
+    changes = [{}, {}, {}, {"ack_count": 254}, {"syn_count": 2}, {"rst_count": 1},
+               {"payload_bytes": 262143}, {"payload_mean": 1023}, {"ack_count": 0}]
+    scores = np.array([.69, np.nextafter(.78, 0), .78] + [.69] * 6)
+    request = batch(len(scores))
+    chunk = []
+    for item, change in zip(request.intervals, changes, strict=True):
+        values = dict(packet_count=256, payload_bytes=262144, payload_mean=1024, syn_count=1,
+                      ack_count=255, rst_count=0)
+        for key, value in (values | change).items():
+            setattr(item.features, key, value)
+        flow = dict(interval_id=item.interval_id, start_us=item.start_us, first_seen_us=item.start_us,
+                    src_ip="a", dst_ip="b", protocol="TCP")
+        chunk.append(("batch", flow, [], "background", features.vector(item, 2)))
+    forest = SimpleNamespace(score_samples=lambda x: -scores)
+    boost = SimpleNamespace(predict=lambda x, num_threads: np.tile([0, 0, 1, 0, 0], (len(x), 1)))
+    model = service.Detector(forest, boost)
+    with endpoint(model) as call:
+        results = call(request, timeout=5).results
+    expected = [False, False] + [True] * 7
+    assert [r.isolation_forest.triggered for r in results] == expected
+    assert [r.isolation_forest.score for r in results] == scores.tolist()
+    assert all(r.lightgbm.triggered for r in results)
+    limits = service.RELEASE["thresholds"]
+    offline = list(acceptance.candidates(model, chunk, limits=limits))
+    assert ["isolation" in r for r in offline] == expected
+    assert all(r["immediate"] for r in offline)
+    legacy = {key: value for key, value in limits.items() if key != "isolation_bulk"}
+    assert all("isolation" in r for r in acceptance.candidates(model, chunk, limits=legacy))
 
 
 @pytest.mark.parametrize("label", train.CLASSES[1:])

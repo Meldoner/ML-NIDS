@@ -31,10 +31,11 @@ type mlJob struct {
 }
 
 type mlRow struct {
-	flow        traffic.Interval
-	stats       windowStats
-	group, scan *signalGroup
-	rules       []*episode
+	flow              traffic.Interval
+	stats             windowStats
+	group, scan       *signalGroup
+	rules             []*episode
+	priorSYNsAnswered bool
 }
 
 type mlClient struct {
@@ -203,7 +204,7 @@ func (a *analyzer) applyML(job mlJob, results map[string]*nids.IntervalResult) {
 		}
 		light := false
 		if r != nil {
-			light = row.group.lightSignal(row.flow.Start, r.Lightgbm)
+			light = row.group.lightSignal(row.flow.Start, r.Lightgbm, row.priorSYNsAnswered)
 			if light {
 				a.ml.light.Add(1)
 				if r.Lightgbm.GetNeedsConfirmation() {

@@ -1,6 +1,7 @@
 import hashlib
 import json
 import struct
+import zlib
 
 import numpy as np
 import pytest
@@ -56,7 +57,7 @@ def test_separate_recordings_and_verified_limits(tmp_path):
 
 
 def test_background_only_counts_active_whole_buckets(monkeypatch, tmp_path):
-    monkeypatch.setattr(trial, "capture", lambda *args: None)
+    monkeypatch.setattr(trial, "capture", lambda *args, **kwargs: None)
     row = dict(first_us=1, end_us=40_000_001, label="benign", sha256="fake")
     monkeypatch.setattr(trial, "sources", lambda _: {"test": row})
     _, select, _, slots, audit = trial.record("test", tmp_path, False)
@@ -66,7 +67,7 @@ def test_background_only_counts_active_whole_buckets(monkeypatch, tmp_path):
 
 
 def test_network_selection_never_credits_an_unrelated_connection(monkeypatch, tmp_path):
-    monkeypatch.setattr(trial, "capture", lambda *args: None)
+    monkeypatch.setattr(trial, "capture", lambda *args, **kwargs: None)
     name = "scan1251.pcap"
     row = trial.sources()[name]
     _, select, _, _, _ = trial.record(name, tmp_path, False)
@@ -97,11 +98,56 @@ def test_slow_split_is_new_and_only_boost_weights_change():
     test = trial.sources(trial.SLOW)
     assert len(test) == 16 and sum(r["label"] == "benign" for r in test.values()) == 8
     assert set(test).isdisjoint(slow.SOURCES)
-    old, new = trial.TRANSFER, detector.RELEASE
+    old, new = trial.TRANSFER, trial.SLOW_RELEASE
     assert old["sha256"]["lightgbm.txt"] != new["sha256"]["lightgbm.txt"]
     assert dict(old, sha256=dict(old["sha256"], **{"lightgbm.txt": new["sha256"]["lightgbm.txt"]})) == new
     assert len(slow.labels()) == 77_000
     assert set(slow.SOURCES) <= (trial.sources().keys() | retest.sources().keys())
+
+
+def test_target_series_and_victim_services(tmp_path, monkeypatch):
+    main = trial.sources(trial.TARGETS)
+    confirmation = trial.sources(trial.SNAPSHOTS)
+    assert len(main) == 19 and len(confirmation) == 4
+    assert set(main).isdisjoint(confirmation)
+    assert (main.keys() | confirmation.keys()).isdisjoint(trial.sources(trial.SLOW))
+    assert sum(r["label"] == "benign" for r in (main | confirmation).values()) == 16
+    name = "DDoS-SlowLoris.pcap"
+    row = main[name]
+    monkeypatch.setattr(trial, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(trial, "capture", lambda name, row, fetch, root, **kwargs: root / name)
+    path, select, _, _, _ = trial.record(name, tmp_path, False, trial.TARGETS)
+    assert path == tmp_path / "raw" / name
+    for dst, port in row["ports_by_target"].items():
+        i = dict(start_us=row["first_us"], end_us=row["first_us"] + 100_000, dst_ip=dst, dst_port=port,
+                 src_ip=row["sources"][0], protocol="TCP")
+        assert select(i) == name
+        assert select(dict(i, dst_port=80 if port != 80 else 8008)) is None
+        assert select(dict(i, src_ip="other")) is None
+
+
+def test_prefix_download_verifies_before_publishing(tmp_path, monkeypatch):
+    raw = b"fixture"
+    row = dict(url="fixture-url", bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(), prefix=True)
+    calls = []
+
+    def fetch(url, offset, size):
+        calls.append((url, offset, size))
+        return raw
+
+    monkeypatch.setattr(trial.captures, "byte_range", fetch)
+    with pytest.raises(ValueError):
+        trial.capture("test", dict(row, sha256="0"*64), True, tmp_path)
+    assert not (tmp_path / "test").exists()
+    assert trial.capture("test", row, True, tmp_path).read_bytes() == raw
+    assert calls == [(row["url"], 0, len(raw))]*2
+
+
+def test_replay_checks_disk_before_downloading(tmp_path, monkeypatch):
+    monkeypatch.setattr(detector, "load", lambda *args: None)
+    monkeypatch.setattr(trial, "sources", lambda _: {"small.pcap": dict(bytes=1024)})
+    with pytest.raises(OSError, match="small.pcap: insufficient free space"):
+        trial.evaluate(tmp_path, "early", True, trial.TARGETS, trial.shutil.disk_usage(tmp_path).total)
 
 
 def test_supplement_verifies_features_and_label_order(tmp_path, monkeypatch):
@@ -132,3 +178,75 @@ def test_raw_ip_preserves_datagrams_lengths_and_time(tmp_path):
     src.write_bytes(header + entry + b"\x00ab")
     with pytest.raises(ValueError, match="IP version"):
         retest.ethernet(src, dst, raw_ip=True)
+
+
+def test_early_holdout_and_frozen_models():
+    calibration = trial.sources(trial.EARLY)
+    assert len(calibration) == 16 and sum(r["label"] == "benign" for r in calibration.values()) == 8
+    holdout = trial.sources(trial.HOLDOUT)
+    assert len(holdout) == 18 and sum(r["label"] == "benign" for r in holdout.values()) == 10
+    assert set(holdout).isdisjoint(calibration)
+    for manifest in trial.NEW_RULES:
+        assert set(trial.sources(manifest)).isdisjoint(slow.EXTRA)
+    sources = trial.sources() | trial.sources(trial.CONFIRMATION) | trial.sources(trial.SLOW)
+    assert all(sources[name]["label"] == label for name, (label, _) in slow.EXTRA.items())
+    assert len(slow.labels(True)) == 210_936
+    np.testing.assert_array_equal(slow.labels(True)[:77_000], slow.labels())
+    old, new = trial.SLOW_RELEASE, detector.RELEASE
+    assert old["sha256"]["lightgbm.txt"] != new["sha256"]["lightgbm.txt"]
+    thresholds = dict(old["thresholds"], isolation_bulk=dict(min_bytes=262144, min_mean=1024, threshold=.78))
+    assert dict(old, thresholds=thresholds,
+                sha256=dict(old["sha256"], **{"lightgbm.txt": new["sha256"]["lightgbm.txt"]})) == new
+
+
+def test_early_sample_checks_background_and_repeats(tmp_path, monkeypatch):
+    name = "vpn_ftps_A.pcap"
+    monkeypatch.setattr(slow, "EXTRA", {name: ("benign", 3)})
+    monkeypatch.setattr(slow.shutil, "disk_usage", lambda _: type("Disk", (), {"free": 15 * 2**30}))
+    monkeypatch.setattr(trial, "record", lambda *args, **kwargs: (None, lambda i: i, {}, set(), {}))
+
+    def replay(*args):
+        yield "batch", None, [], [99] * 26
+        yield "batch", "background", [], None
+        for n in range(10):
+            yield "batch", "background", [], [n] * 26
+
+    monkeypatch.setattr(trial.acceptance, "replay", replay)
+    rows, count = slow.sample(name, tmp_path, False)
+    assert count == 10 and rows.shape == (3, 26) and rows.max() < 10
+    np.testing.assert_array_equal(rows, slow.sample(name, tmp_path, False)[0])
+    monkeypatch.setattr(slow.shutil, "disk_usage", lambda _: type("Disk", (), {"free": 14 * 2**30}))
+    with pytest.raises(OSError, match="reserve"):
+        slow.sample(name, tmp_path, False)
+
+
+def test_sensor_series_is_disjoint_from_development():
+    sensors = trial.sources(trial.SENSORS)
+    assert {name for name, row in sensors.items() if row["label"] == "benign"} == {
+        "Water_Level.pcap", "Temperature_and_Humidity.pcap"}
+    assert sum(row["label"] == "dos" for row in sensors.values()) == 4
+    assert sum(row["label"] == "ddos" for row in sensors.values()) == 4
+    for manifest in (trial.SLOW, trial.TARGETS, trial.SNAPSHOTS, trial.EARLY, trial.HOLDOUT):
+        assert set(sensors).isdisjoint(trial.sources(manifest))
+
+
+def test_voice_ranges_are_independent_and_verified(tmp_path, monkeypatch):
+    voice = trial.sources(trial.VOICE)
+    assert len(voice) == 6 and sum(bool(row.get("raw_ip")) for row in voice.values()) == 3
+    assert all(row["label"] == "benign" for row in voice.values())
+    raw = b"voice fixture"
+    compressed = zlib.compress(raw)[2:-4]
+    row = dict(url="fixture-url", deflate_offset=100, compressed_bytes=len(compressed),
+               bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+
+    def fetch(url, offset, size):
+        assert (url, offset, size) == ("fixture-url", 100, len(compressed))
+        return compressed
+
+    monkeypatch.setattr(trial.captures, "byte_range", fetch)
+    with pytest.raises(ValueError, match="compressed capture"):
+        trial.capture("test", dict(row, bytes=2), True, tmp_path)
+    with pytest.raises(ValueError, match="SHA-256"):
+        trial.capture("test", dict(row, sha256="0"*64), True, tmp_path)
+    assert not (tmp_path / "test").exists()
+    assert trial.capture("test", row, True, tmp_path).read_bytes() == raw

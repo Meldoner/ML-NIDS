@@ -32,7 +32,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: analyzer
-          image: ml-nids/analyzer:0.16.2
+          image: ml-nids/analyzer:0.16.7
           ports: [{name: https, containerPort: 8443}]
           securityContext:
             allowPrivilegeEscalation: false

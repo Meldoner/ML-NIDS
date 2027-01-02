@@ -34,6 +34,17 @@ function Evidence({event: e}: {event: Episode}) {
         XMAS — <b>{p.xmas_flag_count ?? 0}</b>.</p>;
     case "large_icmp":
       return <p>Максимальная полезная нагрузка пакета ICMP — <b>{p.value} байт</b>. Порог — {p.threshold} байт.</p>;
+    case "distributed_udp_flood":
+      return <p>За {seconds} с на один узел поступили пакеты с <b>{p.source_count} адресов</b>.
+        С учётом ответов и ограничения {p.source_cap} пакетов на адрес осталось <b>{p.value}</b> при пороге {p.threshold}.
+        В карточке указан источник пакета, вызвавшего тревогу.</p>;
+    case "slow_tcp":
+      if (p.delayed_resets) return <p>Возможен Slowloris. За {seconds} с сервис сбросил <b>{p.value} соединений</b> без
+        ответных данных спустя минимум {(p.min_gap_ms ?? 0)/1000} с после открытия. Порог — больше {p.threshold}.
+        В начальной сводке до {p.max_payload_bytes} байт данных. Карточку вызвало новое похожее подключение.</p>;
+      return <p>Возможен Slowloris. На одном сервисе выявлено <b>{p.value}</b> соединений при пороге {p.threshold}.
+        Порции до {p.max_payload_bytes} байт повторялись с паузой от {(p.min_gap_ms ?? 0)/1000} до {seconds} с.
+        Встречных данных между ними не наблюдалось.</p>;
     case "syn_flood":
     case "udp_flood":
     case "icmp_flood":

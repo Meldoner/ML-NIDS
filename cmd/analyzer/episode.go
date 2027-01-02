@@ -9,17 +9,22 @@ import (
 )
 
 type evidence struct {
-	Value     uint64   `json:"value,omitempty"`
-	ACK       *uint64  `json:"ack_count,omitempty"`
-	MaxRatio  float64  `json:"max_ack_ratio,omitempty"`
-	Null      uint32   `json:"null_flag_count,omitempty"`
-	FIN       uint32   `json:"fin_only_count,omitempty"`
-	Xmas      uint32   `json:"xmas_flag_count,omitempty"`
-	WindowMS  int      `json:"window_ms,omitempty"`
-	Threshold int      `json:"threshold,omitempty"`
-	Ports     []uint16 `json:"ports,omitempty"`
-	Protocol  string   `json:"protocol"`
-	Partial   bool     `json:"partial"`
+	Value         uint64   `json:"value,omitempty"`
+	ACK           *uint64  `json:"ack_count,omitempty"`
+	MaxRatio      float64  `json:"max_ack_ratio,omitempty"`
+	Null          uint32   `json:"null_flag_count,omitempty"`
+	FIN           uint32   `json:"fin_only_count,omitempty"`
+	Xmas          uint32   `json:"xmas_flag_count,omitempty"`
+	WindowMS      int      `json:"window_ms,omitempty"`
+	Threshold     int      `json:"threshold,omitempty"`
+	Senders       int      `json:"source_count,omitempty"`
+	SenderCap     int      `json:"source_cap,omitempty"`
+	MinGapMS      int      `json:"min_gap_ms,omitempty"`
+	DelayedResets bool     `json:"delayed_resets,omitempty"`
+	MaxBytes      int      `json:"max_payload_bytes,omitempty"`
+	Ports         []uint16 `json:"ports,omitempty"`
+	Protocol      string   `json:"protocol"`
+	Partial       bool     `json:"partial"`
 }
 
 type episode struct {

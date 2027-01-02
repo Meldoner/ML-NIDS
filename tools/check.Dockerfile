@@ -30,7 +30,10 @@ COPY tools/training-requirements.txt tools/model-requirements.txt tools/
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/* && \
     pip install --no-cache-dir --only-binary=:all: -r tools/model-requirements.txt && pip check
 COPY . .
-RUN --network=none --mount=type=tmpfs,target=/spool-test,size=65536 TEST_SPOOL_TMPFS=/spool-test make verify
+# Keep temporary object files and the disposable Go cache off the host disk.
+RUN --network=none --mount=type=tmpfs,target=/spool-test,size=65536 \
+    --mount=type=tmpfs,target=/root/.cache/go-build \
+    GOTMPDIR=/root/.cache/go-build TEST_SPOOL_TMPFS=/spool-test make verify
 
 FROM verify AS cross
 ENV GOOS=windows GOARCH=amd64 CGO_ENABLED=0

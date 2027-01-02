@@ -1,7 +1,7 @@
 {
   "sha256": {
     "isolation-forest.joblib": "863d9eea7e66d840a9f8e2d64c3cfc9279d8992d56e8b1575b439357b19b6bdd",
-    "lightgbm.txt": "6426586580fd24e68df0f547e28ef211b222c5a653bd10f0ff898d343f971967"
+    "lightgbm.txt": "c6fbf83d7e0a7dd1831c80ba952d5d9f59639080e23ad5560507d31f60cb8744"
   },
   "classes": [
     "benign",
@@ -12,6 +12,11 @@
   ],
   "thresholds": {
     "isolation_forest": 0.69,
+    "isolation_bulk": {
+      "min_bytes": 262144,
+      "min_mean": 1024,
+      "threshold": 0.78
+    },
     "lightgbm": {
       "brute_force": {
         "repeat": 0.998,

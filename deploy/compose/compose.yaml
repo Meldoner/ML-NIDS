@@ -24,7 +24,7 @@ services:
       retries: 30
   migrate:
     <<: *app
-    image: ml-nids/migrate:${NIDS_VERSION:-0.16.2}
+    image: ml-nids/migrate:${NIDS_VERSION:-0.16.7}
     depends_on:
       db: {condition: service_healthy}
     network_mode: none
@@ -37,7 +37,7 @@ services:
       PGPASSWORD_FILE: /run/secrets/db_password
   ml:
     <<: *app
-    image: ml-nids/ml:${NIDS_VERSION:-0.16.2}
+    image: ml-nids/ml:${NIDS_VERSION:-0.16.7}
     networks: [inference]
     environment:
       ML_GRPC_ADDR: 0.0.0.0:50051
@@ -45,7 +45,7 @@ services:
     volumes:
       - ${NIDS_SECRETS:-../../data/compose}/ml:/tls:ro
       - type: bind
-        source: ${NIDS_MODEL:-../../build/models-slow.zip}
+        source: ${NIDS_MODEL:-../../build/models-early.zip}
         target: /models/model.zip
         read_only: true
         bind: {create_host_path: false}
@@ -57,7 +57,7 @@ services:
       retries: 12
   analyzer:
     <<: *app
-    image: ml-nids/analyzer:${NIDS_VERSION:-0.16.2}
+    image: ml-nids/analyzer:${NIDS_VERSION:-0.16.7}
     depends_on:
       migrate: {condition: service_completed_successfully}
       ml: {condition: service_started, required: false}
@@ -89,7 +89,7 @@ services:
       retries: 20
   web:
     <<: *app
-    image: ml-nids/web:${NIDS_VERSION:-0.16.2}
+    image: ml-nids/web:${NIDS_VERSION:-0.16.7}
     networks: [front]
     ports: ["127.0.0.1:${NIDS_WEB_PORT:-8443}:8443"]
     depends_on:
@@ -98,7 +98,7 @@ services:
     tmpfs: [/tmp]
   replay:
     <<: *app
-    image: ml-nids/agent:${NIDS_VERSION:-0.16.2}
+    image: ml-nids/agent:${NIDS_VERSION:-0.16.7}
     profiles: [demo]
     networks: [front]
     depends_on:

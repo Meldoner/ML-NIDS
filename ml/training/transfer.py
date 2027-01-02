@@ -85,9 +85,9 @@ def training(path):
     return x, y, audit
 
 
-def fit(path=DATA, target=WEIGHTS, *, supplement=None):
+def fit(path=DATA, target=WEIGHTS, *, supplement=None, sources=None, release_path=RELEASE):
     config = json.loads(CONFIG.read_text(encoding="utf-8"))
-    release = json.loads(RELEASE.read_text(encoding="utf-8"))
+    release = json.loads(release_path.read_text(encoding="utf-8"))
     x, y, audit = training(path)
     if audit["sha256"] != config["training"]:
         raise ValueError("unapproved training split")
@@ -102,7 +102,7 @@ def fit(path=DATA, target=WEIGHTS, *, supplement=None):
             from ml.training import slow
 
             rows, labels = supplement
-            audit["lightgbm_supplement"] = dict(sha256=slow.digest(rows, labels), sources=slow.SOURCES,
+            audit["lightgbm_supplement"] = dict(sha256=slow.digest(rows, labels), sources=sources or slow.SOURCES,
                                                  rows=len(labels), seed=42)
         files = ("isolation-forest.joblib", "lightgbm.txt")
         probe = x[np.random.default_rng(42).choice(len(x), 1024, replace=False)]
@@ -126,15 +126,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=["prepare", "train"])
     parser.add_argument("--fetch", action="store_true")
-    parser.add_argument("--slow", action="store_true", help="Prepare or fit the supplementary LightGBM examples")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--early", action="store_true", help="Use the 0.16.4 LightGBM supplement")
+    variants.add_argument("--slow", action="store_true", help="Prepare or fit the supplementary LightGBM examples")
     args = parser.parse_args()
-    if args.slow:
+    if args.slow or args.early:
         from ml.training import slow
 
         if args.phase == "prepare":
-            slow.prepare(args.fetch)
+            slow.prepare(args.fetch, args.early)
         else:
-            slow.fit()
+            slow.fit(args.early)
     elif args.phase == "prepare":
         prepare(args.fetch)
     else:

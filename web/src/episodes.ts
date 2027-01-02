@@ -27,6 +27,7 @@ export type Episode = {
   evidence: {
     protocol: string; partial: boolean; threshold?: number; window_ms?: number; ports?: number[];
     value?: number; ack_count?: number; max_ack_ratio?: number;
+    source_count?: number; source_cap?: number; min_gap_ms?: number; max_payload_bytes?: number; delayed_resets?: boolean;
     null_flag_count?: number; fin_only_count?: number; xmas_flag_count?: number;
   };
   // Older port scan cards predate the five-second context.
@@ -57,6 +58,8 @@ export const titles: Record<string, string> = {
   horizontal_scan: "Горизонтальное сканирование",
   multi_target_scan: "Сканирование множества узлов",
   syn_flood: "SYN-флуд", udp_flood: "UDP-флуд", icmp_flood: "ICMP-флуд",
+  distributed_udp_flood: "Распределённый UDP-флуд",
+  slow_tcp: "Медленные TCP-соединения",
   syn_ack_imbalance: "Дисбаланс SYN и ACK",
   large_icmp: "Крупный пакет ICMP",
   tcp_flag_anomaly: "Аномальные флаги TCP",

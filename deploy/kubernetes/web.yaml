@@ -22,7 +22,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: web
-          image: ml-nids/web:0.16.2
+          image: ml-nids/web:0.16.7
           ports: [{name: https, containerPort: 8443}]
           securityContext:
             allowPrivilegeEscalation: false

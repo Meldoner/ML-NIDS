@@ -1,0 +1,162 @@
+{
+  "BF1_DDoS_AD_5.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FBasic%20Connect%20Flooding%2FDDoS%2FPcap%20Files%2FBF1_DDoS_AD_5.pcap",
+    "bytes": 50000076,
+    "sha256": "91d2ce54be6ac64045baf1b216811cdeb4adbae651f741d949066786e11b8bdd",
+    "first_us": 1623971919651606,
+    "end_us": 1623972466780979,
+    "label": "ddos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "BF1_DoS_AD_12.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FBasic%20Connect%20Flooding%2FDoS%2FPcap%20Files%2FBF1_DoS_AD_12.pcap",
+    "bytes": 50000060,
+    "sha256": "031b81d2073c50fac4a87938d0368a72ee0880805b5736bd9f4399de60fd5551",
+    "first_us": 1623904705938946,
+    "end_us": 1623905792500402,
+    "label": "dos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "Delay_DDoS_AD_5.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FDelayed%20Connect%20Flooding%2FDDoS%2FPcap%20Files%2FDelay_DDoS_AD_5.pcap",
+    "bytes": 50000028,
+    "sha256": "0f5fe7c1c050cd0e785b97bbc1f69bc099dafa82d3e64ed8ebc46d8c26588f17",
+    "first_us": 1623981238204215,
+    "end_us": 1623982499603373,
+    "label": "ddos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "Delay_DoS_AD_12.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FDelayed%20Connect%20Flooding%2FDoS%2FPcap%20Files%2FDelay_DoS_AD_12.pcap",
+    "bytes": 50000008,
+    "sha256": "17fe021db0a5d083fdcfabde38cc14080cde8d88a53967bc4ee5d0f409f17c7b",
+    "first_us": 1624405662791026,
+    "end_us": 1624407599276829,
+    "label": "dos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "Sub_DDoS_AD_5.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FInvalid%20Subscription%20Flooding%2FDDoS%2FPcap%20Files%2FSub_DDoS_AD_5.pcap",
+    "bytes": 50000396,
+    "sha256": "e56c73fa1c38f740257ee1d151f9bbe9b3a9ebabbbef0733c2c7f6f8cac3b80c",
+    "first_us": 1624002402862162,
+    "end_us": 1624002782973100,
+    "label": "ddos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "Sub_DoS_AD_12.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FInvalid%20Subscription%20Flooding%2FDoS%2FPcap%20Files%2FSub_DoS_AD_12.pcap",
+    "bytes": 50000004,
+    "sha256": "9bd471efdd64d03498d2f42f799c72ea4775d036764307072532c4c3b097221c",
+    "first_us": 1624505236345631,
+    "end_us": 1624505653215796,
+    "label": "dos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "Temperature_and_Humidity.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/mohamedamineferrag/edgeiiotset-cyber-security-dataset-of-iot-iiot/Edge-IIoTset%20dataset%2FNormal%20traffic%2FTemperature_and_Humidity%2FTemperature_and_Humidity.pcap",
+    "bytes": 345868816,
+    "sha256": "2b37027b1575f1d5bba7ab6cf87503df303ea2c9ab07a69b20f8d0f28696da6f",
+    "first_us": 1637491450081753,
+    "end_us": 1639960855043322,
+    "label": "benign"
+  },
+  "WILL_DDoS_AD_5.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FConnect%20Flooding%20with%20WILL%20payload%2FDDoS%2FPcap%20Files%2FWILL_DDoS_AD_5.pcap",
+    "bytes": 50001072,
+    "sha256": "c3e09c4812284a11c9b5843fd6e2665bae8e9714d3d91c4fb5d67ae31b0e42cf",
+    "first_us": 1623990531475455,
+    "end_us": 1623990903239452,
+    "label": "ddos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "WILL_DoS_AD_12.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FConnect%20Flooding%20with%20WILL%20payload%2FDoS%2FPcap%20Files%2FWILL_DoS_AD_12.pcap",
+    "bytes": 50000032,
+    "sha256": "321a6a9270fa84fad16e92b5b6083d2056429285046d0e087220d5a19f1b147b",
+    "first_us": 1624609034646104,
+    "end_us": 1624609514510074,
+    "label": "dos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "Water_Level.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/mohamedamineferrag/edgeiiotset-cyber-security-dataset-of-iot-iiot/Edge-IIoTset%20dataset%2FNormal%20traffic%2FWater_Level%2FWater_Level.pcap",
+    "bytes": 172482137,
+    "sha256": "1b76b1881bde98a15d311da6f9be2ac2fdeeee97d60e99e044e097afae6c2b4e",
+    "first_us": 1640663297156663,
+    "end_us": 1641334154060928,
+    "label": "benign"
+  }
+}

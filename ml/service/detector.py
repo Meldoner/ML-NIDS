@@ -36,6 +36,20 @@ def load_model(archive, name, digest):
         return None
 
 
+def forest_signal(x, score, limits):
+    """Apply the bulk-transfer threshold only to sustained, acknowledged data."""
+    if score < limits["isolation_forest"]:
+        return False
+    bulk = limits.get("isolation_bulk")
+    if bulk:
+        row = dict(zip(features.NAMES, x, strict=True))
+        if (row["payload_bytes"] >= bulk["min_bytes"] and row["payload_mean"] >= bulk["min_mean"]
+                and row["ack_count"] > 0 and row["ack_count"] >= row["packet_count"] - 1
+                and row["syn_count"] <= 1 and row["rst_count"] == 0):
+            return bool(score >= bulk["threshold"])
+    return True
+
+
 def light_signal(label, score, limits):
     """Return immediate and pending signals for one predicted class."""
     if label == "benign":
@@ -129,7 +143,7 @@ class Detector(rpc.DetectorServicer):
                 score = float(anomaly[i])
                 result.isolation_forest.CopyFrom(pb.ModelResult(
                     status=pb.MODEL_STATUS_OK, model_version=self.release["sha256"][FOREST],
-                    score=score, triggered=score >= limits["isolation_forest"]))
+                    score=score, triggered=forest_signal(x[i], score, limits)))
             if probabilities is None:
                 result.lightgbm.status = pb.MODEL_STATUS_UNAVAILABLE
             else:

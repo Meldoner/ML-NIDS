@@ -22,7 +22,7 @@ from scripts import captures
 BUILD = captures.ROOT / "build"
 AGENT = BUILD / "ml-nids-agent"
 ANALYZER = BUILD / "ml-nids-analyzer"
-WEIGHTS = BUILD / "models-slow.zip"
+WEIGHTS = BUILD / "models-early.zip"
 DEADLINES = {"rule": 1_000_000, "ml_new": 2_000_000, "ml_update": 2_000_000}
 
 
@@ -311,11 +311,11 @@ def replay(path, speed, key, base, analyzer):
         return json.load(errors), output.read().decode().splitlines(), elapsed, resources
 
 
-def trial(browsers, address, path, row, ref, intervals, speed):
+def trial(browsers, address, path, row, ref, intervals, speed, *, memory_db=False):
     from scripts.verify_dashboard import bootstrap, create_analyst, database, server
 
     admin, password, key, token = (secrets.token_hex(24) for _ in range(4))
-    with database() as (url, sql, _):
+    with database(memory=memory_db) as (url, sql, _):
         bootstrap(url, admin)
         with server(url, key, ML_GRPC_ADDR=address, METRICS_TOKEN=token, with_process=True) as (base, analyzer):
             create_analyst(base, admin, password)
@@ -353,6 +353,7 @@ def main():
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--cycles", type=int, default=1, help="continuous 15 s cycles of training-fri-scan")
     parser.add_argument("--shared-window", action="store_true", help="diagnose background tab throttling")
+    parser.add_argument("--memory-db", action="store_true", help="use tmpfs for disposable PostgreSQL data")
     parser.add_argument("--samples", nargs="+", choices=["mon-normal", "training-fri-scan"],
                         default=["mon-normal", "training-fri-scan"])
     args = parser.parse_args()
@@ -378,11 +379,11 @@ def main():
                     memory=Path("/proc/meminfo").read_text().splitlines()[0],
                     head=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                     sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (AGENT, ANALYZER, WEIGHTS)},
-                    release=RELEASE, deadlines_us=DEADLINES)
+                    release=RELEASE, deadlines_us=DEADLINES, memory_db=args.memory_db)
     service, port = start(load(WEIGHTS), "127.0.0.1:0")
     address = f"127.0.0.1:{port}"
     try:
-        with sync_playwright() as pw, tempfile.TemporaryDirectory(dir=target) as tmp:
+        with sync_playwright() as pw, tempfile.TemporaryDirectory(dir=None if args.memory_db else target) as tmp:
             browsers = [pw.chromium.launch(channel="chrome") for _ in range(1 if args.shared_window else 2)]
             for name in args.samples:
                 row, revision = samples[name]
@@ -394,7 +395,7 @@ def main():
                 runs = []
                 for _ in range(args.repeats):
                     for speed in args.speeds:
-                        result = trial(browsers, address, path, row, ref, intervals, speed)
+                        result = trial(browsers, address, path, row, ref, intervals, speed, memory_db=args.memory_db)
                         runs.append(result)
                         report = dict(metadata, chrome=browsers[0].version, windows=len(browsers),
                                       source=row, reference=ref, runs=runs)

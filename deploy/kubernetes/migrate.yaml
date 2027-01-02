@@ -15,7 +15,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: migrate
-          image: ml-nids/migrate:0.16.2
+          image: ml-nids/migrate:0.16.7
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

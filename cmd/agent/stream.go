@@ -24,6 +24,7 @@ type report struct {
 	Frames         int64 `json:"frames"`
 	NonIPv4        int64 `json:"non_ipv4"`
 	Malformed      int64 `json:"malformed"`
+	HeaderOnly     int64 `json:"header_only,omitempty"`
 	Fragments      int64 `json:"fragments"`
 	Late           int64 `json:"late"`
 	Overflow       int64 `json:"overflow"`
@@ -166,12 +167,12 @@ func (s *stream) frame(data []byte, ci gopacket.CaptureInfo) error {
 		s.report.Late++
 		return nil
 	}
-	if len(data) != ci.Length {
+	if len(data) != ci.Length && len(data) != ci.CaptureLength {
 		s.report.Malformed++
 		s.partial = true
 		return nil
 	}
-	p, err := decode(data)
+	p, err := decode(data, ci.Length)
 	switch err {
 	case errNonIPv4:
 		s.report.NonIPv4++
@@ -195,6 +196,9 @@ func (s *stream) frame(data []byte, ci gopacket.CaptureInfo) error {
 	}
 	p.at = at
 	s.packets = append(s.packets, p)
+	if len(data) < ci.Length {
+		s.report.HeaderOnly++
+	}
 	s.report.Packets++
 	s.report.PayloadBytes += int64(p.payload)
 	return nil

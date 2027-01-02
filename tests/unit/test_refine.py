@@ -28,6 +28,10 @@ def test_retest_download_verifies_unpacked_bytes_before_cache(tmp_path, monkeypa
     monkeypatch.setattr(retest.requests, "get", lambda *args, **kwargs: nullcontext(response))
     monkeypatch.setattr(retest, "ROOT", tmp_path)
     row = dict(url="https://example.invalid", bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest())
+    if compressed:
+        with pytest.raises(OSError, match="extraction and reserve"):
+            retest.fetch_capture(name, row, True, reserve=retest.shutil.disk_usage(tmp_path).total)
+        assert not (tmp_path / name).exists()
     with pytest.raises(ValueError, match="SHA-256"):
         retest.fetch_capture(name, dict(row, sha256="0"*64), True)
     assert not (tmp_path / name).exists()

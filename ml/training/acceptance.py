@@ -6,6 +6,7 @@ from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory, TemporaryFile
 
@@ -40,13 +41,14 @@ def vectors(batch, request):
         raise ValueError("orphaned model inputs")
 
 
-def replay(path, audit, binaries=None):
+def replay(path, audit, binaries=None, *, confirmation=False):
     binaries = binaries or BUILD
+    extra = ["-include-confirmation"] if confirmation else []
     with TemporaryFile() as log, subprocess.Popen(
         [binaries / "ml-nids-agent", "-sensor-id", "test", "-run-id", "offline", "-pcap", path, "-speed", "0"],
         stdout=subprocess.PIPE, stderr=log, env={}
     ) as reader, subprocess.Popen(
-        [binaries / "ml-nids-analyzer", "-export-training", "-include-rules"],
+        [binaries / "ml-nids-analyzer", "-export-training", "-include-rules", *extra],
         stdin=reader.stdout, stdout=subprocess.PIPE, env={}
     ) as analyzer:
         reader.stdout.close()
@@ -54,12 +56,18 @@ def replay(path, audit, binaries=None):
         for line in analyzer.stdout:
             batch = json.loads(line)
             rules = json.loads(analyzer.stdout.readline())
+            answered = set(json.loads(analyzer.stdout.readline())) if confirmation else set()
             request = json.loads(analyzer.stdout.readline())
             for i, vector in vectors(batch, request):
+                if i["interval_id"] in answered:
+                    if vector is None:
+                        raise ValueError("confirmation context without model input")
+                    answered.remove(i["interval_id"])
+                    i["prior_syns_answered"] = True
                 count += 1
                 yield batch["batch_id"], i, rules.pop(i["interval_id"], []), vector
-            if rules:
-                raise ValueError("unmatched rules")
+            if rules or answered:
+                raise ValueError("unmatched rules or confirmation context")
         if analyzer.wait() or reader.wait():
             log.seek(0)
             raise ValueError(f"replay failure: {log.read(1024)}")
@@ -85,16 +93,19 @@ def candidates(model, chunk, width=26, limits=LIMITS, observe=None):
         result = {}
         if x is not None:
             anomaly, probabilities = next(scores)
+            triggered = detector.forest_signal(x, anomaly, limits)
             if observe:
-                observe(label, i, float(anomaly))
+                observe(label, i, float(anomaly), triggered)
             score = 1 - float(probabilities[0])
-            if anomaly >= limits["isolation_forest"]:
+            if triggered:
                 result["isolation"] = float(anomaly)
             if score >= minimum:
                 predicted = REFINED["classes"][probabilities.argmax()]
                 immediate, pending = detector.light_signal(predicted, score, limits)
                 if immediate or pending:
                     result.update(light=score, predicted=predicted, immediate=immediate)
+                    if i.get("prior_syns_answered"):
+                        result["prior_syns_answered"] = True
         if rules or result:
             flow = {k: i[k] for k in ("interval_id", "start_us", "first_seen_us", "protocol", "src_ip", "dst_ip")}
             if "dst_port" in i:
@@ -103,7 +114,7 @@ def candidates(model, chunk, width=26, limits=LIMITS, observe=None):
 
 
 def extract_many(variants, name, folder, fetch=False, record=final_data.record, *,
-                 binaries=None, observe=None):
+                 binaries=None, observe=None, reserve=0, confirmation=False):
     from itertools import batched
 
     agent, counts, eligible = {}, Counter(), Counter()
@@ -112,7 +123,7 @@ def extract_many(variants, name, folder, fetch=False, record=final_data.record, 
         print(name, "scoring", flush=True)
 
         def rows():
-            for batch, i, rules, x in replay(path, agent, binaries):
+            for batch, i, rules, x in replay(path, agent, binaries, confirmation=confirmation):
                 key = select(i) or "outside"
                 counts[key] += 1
                 if x is not None:
@@ -125,6 +136,8 @@ def extract_many(variants, name, folder, fetch=False, record=final_data.record, 
                 dest.mkdir(parents=True, exist_ok=True)
                 outputs[dest] = stack.enter_context((dest / f"{name}.ndjson").open("w"))
             for chunk in batched(rows(), 16384):
+                if reserve and shutil.disk_usage(folder).free < reserve + 32 * 2**20 * len(outputs):
+                    raise OSError(f"{name}: insufficient free space for signal export and reserve")
                 for dest, (model, width, limits) in variants.items():
                     for candidate in candidates(model, chunk, width, limits, observe):
                         outputs[dest].write(json.dumps(candidate, separators=(",", ":"), allow_nan=False) + "\n")
@@ -142,10 +155,11 @@ MODES = evaluate.MODES
 GROUPER = BUILD / "rules.test"
 
 
-def group(signals):
+def group(signals, *, grouper=None):
     # This Go test binary calls the analyzer's lightSignal, group, rule and merge.
-    result = subprocess.check_output([GROUPER, "-test.run=^TestCompareModes$", "-compare-modes"],
-                                     stdin=signals, timeout=300)
+    source = {"input": signals} if isinstance(signals, bytes) else {"stdin": signals}
+    result = subprocess.check_output([grouper or GROUPER, "-test.run=^TestCompareModes$", "-compare-modes"],
+                                     **source, timeout=300)
     return json.JSONDecoder().raw_decode(result.decode())[0]
 
 
@@ -154,8 +168,8 @@ def kind(rules, predicted):
         return predicted
     if any(r in rules for r in ("port_scan", "horizontal_scan", "multi_target_scan")):
         return "port_scan"
-    if any(r.endswith("_flood") for r in rules):
-        return "flood"  # a per-source rate alone cannot establish distribution
+    if "slow_tcp" in rules or any(r.endswith("_flood") for r in rules):
+        return "flood"  # report detections separately from exact DoS/DDoS classification
     return "untyped"
 
 

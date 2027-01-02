@@ -23,7 +23,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: ml
-          image: ml-nids/ml:0.16.2
+          image: ml-nids/ml:0.16.7
           ports: [{name: grpc, containerPort: 50051}]
           securityContext:
             allowPrivilegeEscalation: false
@@ -46,6 +46,6 @@ spec:
         - name: tls
           secret: {secretName: ml-server-tls}
         - name: model
-          secret: {secretName: model-8d9641f1df86}
+          secret: {secretName: model-6e9dec0419f4}
         - name: tmp
           emptyDir: {sizeLimit: 64Mi}

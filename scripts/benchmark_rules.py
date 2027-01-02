@@ -114,6 +114,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exports", type=Path, default=captures.CACHE)
     parser.add_argument("--repeats", type=int, default=7)
+    parser.add_argument("--output", type=Path, default=BUILD / "acceptance/rules-refined.json")
     parser.add_argument("--python-worker", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.python_worker:
@@ -144,8 +145,8 @@ def main():
         if len({h[2] for h in check["hits"]["python"]}) != 9 or check["only_python"] or check["only_go"]:
             raise ValueError(f"Nine-rule control failed: {check}")
         result = report["development"] = run(samples, commands, args.repeats)
-    target = BUILD / "acceptance/rules-refined.json"
-    target.parent.mkdir(exist_ok=True)
+    target = args.output
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report, indent=2) + "\n")
     print(target, result["median_per_s"])
     expected = [(1, 265, "port_scan", "medium"), (2, 65, "port_scan", "medium"),

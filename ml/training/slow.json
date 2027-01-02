@@ -2,5 +2,9 @@
   "sha256": {
     "x": "1d036c7bb84dae38b5b6992b14961337fbc7e09d2c4fa6d3408608e0c1ae2bba",
     "y": "7d4b8602e2f1289e540b4485f1f368134acdf272bcbca5cb13b32a6bca560095"
+  },
+  "early_sha256": {
+    "x": "f7e65b8291233b098474001bf5650a9a76be0ef74a54f8d7184ab8b69fa149c7",
+    "y": "09c50884b6ef3f54abf7f49bb800efec59fec8daa8a0a297aa8b82a5110e9638"
   }
 }

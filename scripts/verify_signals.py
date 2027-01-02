@@ -108,14 +108,82 @@ def check(address, page, gate):
             print("Interrupted ML request closed on restart, completed scores retained")
 
 
+def check_targets(address, page):
+    """Only submit precomputed summaries to the temporary local analyzer."""
+    admin, analyst, key = (secrets.token_hex(24) for _ in range(3))
+    sample = json.loads((captures.ROOT / "contracts/examples/traffic-v2.json").read_text())
+    row, = sample["intervals"]
+
+    def udp(at, source, packets):
+        return dict(row, protocol="UDP", src_ip=f"192.0.2.{source}", start_us=at, end_us=at+100_000,
+                    first_seen_us=at, last_seen_us=at, stats=dict.fromkeys(row["stats"], 0) | {"packet_count": packets})
+
+    def submit(batch, intervals):
+        body = dict(sample, batch_id=batch, intervals=[dict(i, interval_id=f"{batch}-{n}")
+                                                       for n, i in enumerate(intervals)])
+        requests.post(base + "/api/v2/traffic", json=body, headers={"X-API-Key": key}, timeout=3).raise_for_status()
+
+    with database() as (url, sql, _):
+        bootstrap(url, admin)
+        with server(url, key, ML_GRPC_ADDR=address, ML_TIMEOUT_MS="2000") as base:
+            create_analyst(base, admin, analyst)
+            login(page, base, analyst)
+            card = page.locator("article")
+            submit("single", [udp(0, 1, 1), udp(10_000_000, 1, 201)])
+            expect(card.locator("h2")).to_have_text("UDP-флуд")
+            original = card.get_attribute("data-episode-id")
+            wait(lambda: sql("SELECT count(*) FROM episodes WHERE payload->>'ml_status'='ready'") == "1")
+            card.get_by_role("button", name="Отметить ложной").click()
+            expect(card.locator(".tag")).to_have_text("Ложная тревога")
+            # The first second has expired, but this is still the same five-second card.
+            submit("group", [udp(12_000_000, src, 200) for src in (2, 3, 4)] + [udp(12_000_000, 1, 1)])
+            expect(card.locator("h2")).to_have_text("Распределённый UDP-флуд")
+            expect(card).to_contain_text("601")
+            expect(card).to_have_attribute("data-episode-id", original)
+            expect(card.locator(".tag")).to_have_text("Ложная тревога")
+            event = json.loads(sql("SELECT payload FROM episodes WHERE payload->>'rule'='distributed_udp_flood'"))
+            assert event["evidence"]["source_count"] == 4 and len(event["assessments"]) == 2
+            submit("slow", [dict(row, src_port=port, start_us=at, end_us=at+100_000, first_seen_us=at,
+                                 last_seen_us=at+50_000, stats=dict(row["stats"], payload_bytes=36,
+                                 payload_min=12, payload_max=12, payload_mean=12))
+                            for at in (20_000_000, 30_000_000) for port in range(51000, 51016)])
+            page.locator(".row").filter(has_text="Медленные TCP-соединения").click()
+            expect(card).to_contain_text("Возможен Slowloris")
+            expect(card).to_contain_text("16 соединений")
+
+            def opening(port, at, reply=False, reset=False):
+                stats = dict.fromkeys(row["stats"], 0)
+                flow = dict(row, src_port=port, start_us=at, end_us=at+100_000,
+                            first_seen_us=at, last_seen_us=at, stats=stats)
+                if reply:
+                    flow.update(src_ip=row["dst_ip"], dst_ip=row["src_ip"], src_port=row["dst_port"], dst_port=port)
+                    stats.update(packet_count=1, syn_ack_count=int(not reset), rst_count=int(reset), ack_count=1)
+                else:
+                    stats.update(packet_count=4, syn_count=1, ack_count=3, psh_count=2, payload_bytes=192,
+                                 payload_max=96, payload_mean=48, payload_std=48)
+                return flow
+
+            ports = range(52000, 52016)
+            submit("delayed", [opening(p, 70_000_000) for p in ports] +
+                   [opening(p, 70_100_000, reply=True) for p in ports] +
+                   [opening(p, 80_000_000, reply=True, reset=True) for p in ports] +
+                   [opening(52016, 81_000_000)])
+            rows = page.locator(".row").filter(has_text="Медленные TCP-соединения")
+            expect(rows).to_have_count(2)
+            rows.first.click()
+            expect(card).to_contain_text("сервис сбросил 16 соединений")
+            expect(card).to_contain_text("256 байт")
+            print("Target evidence rendered, reviewed UDP card retained its ID and both assessments")
+
+
 def replay(address, detector):
     import numpy as np
-    from ml.training import evaluate, prepare
-    from ml.service.detector import RELEASE
+    from ml.training import acceptance, evaluate, prepare
+    from ml.service.detector import RELEASE, forest_signal
 
     _, row, revision, _ = next(item for item in prepare.sources() if item[1]["episode"] == "training-fri-scan")
     path = captures.sample(row, revision, fetch=False)
-    intervals, x = zip(*((i, v) for i, v in prepare.replay(path) if v is not None))
+    intervals, x = zip(*((i, v) for _, i, _, v in acceptance.replay(path, {}, confirmation=True) if v is not None))
     x = np.asarray(x)
     forest = -detector.forest.score_samples(x)
     probabilities = detector.boost.predict(x, num_threads=4)
@@ -125,10 +193,12 @@ def replay(address, detector):
     keys = [(i["start_us"], (evaluate.card(i), label)) for i, label in zip(intervals, labels)]
     immediate, pending = np.asarray([light_signal(label, score, limits)
                                      for label, score in zip(labels, light)]).T
+    pending &= np.asarray([not (label == "dos" and i.get("prior_syns_answered"))
+                           for i, label in zip(intervals, labels)])
     inputs = np.column_stack((np.zeros(len(x)), forest, immediate | pending))
     repeated = evaluate.confirmed(inputs, keys)[:, 2]
     detected = immediate | (pending & (repeated > 0))
-    isolation = forest >= limits["isolation_forest"]
+    isolation = np.asarray([forest_signal(row, score, limits) for row, score in zip(x, forest)])
     print("Offline keys", len({k for (_, k), hit in zip(keys, isolation | detected) if hit}))
     print("LightGBM by direction", Counter(
         (i["src_ip"], i["dst_ip"], RELEASE["classes"][label])
@@ -159,7 +229,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--replay", action="store_true", help="Also compare the local training-fri-scan capture")
     args = parser.parse_args()
-    detector = load(BUILD / "models-slow.zip")
+    detector = load(BUILD / "models-early.zip")
     gate = Event()
 
     class Delayed:
@@ -173,6 +243,8 @@ def main():
             browser = pw.chromium.launch(channel="chrome")
             print("Chrome", browser.version)
             check(f"127.0.0.1:{port}", browser.new_page(viewport={"width": 1440, "height": 940}), gate)
+            gate.set()
+            check_targets(f"127.0.0.1:{port}", browser.new_page(viewport={"width": 1440, "height": 940}))
             browser.close()
         if args.replay:
             replay(f"127.0.0.1:{port}", detector)

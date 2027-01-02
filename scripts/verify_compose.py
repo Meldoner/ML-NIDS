@@ -25,7 +25,7 @@ def run(folder):
     project = "nids-check-" + secrets.token_hex(8)
     env = dict(os.environ, NIDS_SECRETS=str(keys), NIDS_AGENT_PORT="0", NIDS_WEB_PORT="0", GRAFANA_PORT="0",
                NIDS_PCAP=str(root / "data/baseline/training-fri-scan.pcapng"),
-               NIDS_MODEL=str(root / "build/models-slow.zip"))
+               NIDS_MODEL=str(root / "build/models-early.zip"))
     source = json.loads((root / "docs/experiments/training-sources.json").read_text())["fri-scan"]
     captures.sample(dict(source, episode="training-fri-scan"), None, fetch=False)
     config = ["docker", "compose", "-p", project, "-f", "deploy/compose/compose.yaml", "--profile", "monitor"]

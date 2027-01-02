@@ -34,6 +34,7 @@ func main() {
 	export := flag.Bool("export-features", false, "read agent NDJSON on stdin and write model inputs on stdout")
 	training := flag.Bool("export-training", false, "pair each offline batch with its model inputs")
 	rules := flag.Bool("include-rules", false, "include rule matches in the offline training export")
+	confirmation := flag.Bool("include-confirmation", false, "export prior SYN response evidence for ML confirmation")
 	flag.Parse()
 	if *check {
 		client := http.Client{Timeout: 2 * time.Second}
@@ -47,6 +48,9 @@ func main() {
 		}
 		return
 	}
+	if *confirmation && !*training {
+		log.Fatal("-include-confirmation requires -export-training")
+	}
 	if *rules && !*training {
 		log.Fatal("-include-rules requires -export-training")
 	}
@@ -54,7 +58,7 @@ func main() {
 		if *admin != "" || (*export && *training) {
 			log.Fatal("choose one mode")
 		}
-		if err := exportBatches(os.Stdin, os.Stdout, *training, *rules); err != nil {
+		if err := exportBatches(os.Stdin, os.Stdout, *training, *rules, *confirmation); err != nil {
 			log.Fatal(err)
 		}
 		return

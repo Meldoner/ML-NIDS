@@ -23,6 +23,7 @@ type candidate struct {
 	Rules                   []string
 	Isolation, Light        float64
 	Immediate, Eligible     bool
+	PriorSYNsAnswered       bool `json:"prior_syns_answered"`
 }
 
 type eventHits struct {
@@ -32,6 +33,7 @@ type eventHits struct {
 	Peak      float64          `json:"peak"`
 	Predicted string           `json:"predicted"`
 	First     map[string]int64 `json:"first_us"`
+	FirstRule map[string]int64 `json:"first_rule_us,omitempty"`
 }
 
 type falseCard struct {
@@ -123,6 +125,12 @@ func (h *eventHits) observe(c candidate) {
 		}
 	}
 	for _, rule := range c.Rules {
+		if h.FirstRule == nil {
+			h.FirstRule = make(map[string]int64)
+		}
+		if _, ok := h.FirstRule[rule]; !ok {
+			h.FirstRule[rule] = c.Flow.FirstSeen
+		}
 		h.Rules[rule]++
 		first("R")
 	}
@@ -169,7 +177,7 @@ func evaluateSignals(in io.Reader, out io.Writer) error {
 		}
 		if c.Light > 0 {
 			m := &nids.ModelResult{ModelVersion: "frozen", PredictedClass: &c.Predicted, Triggered: &c.Immediate, NeedsConfirmation: new(!c.Immediate)}
-			if !confirm.group(traffic.Interval(c.Flow), false).lightSignal(c.Flow.Start, m) {
+			if !confirm.group(traffic.Interval(c.Flow), false).lightSignal(c.Flow.Start, m, c.PriorSYNsAnswered) {
 				c.Light = 0
 			}
 		}

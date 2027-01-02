@@ -1,0 +1,240 @@
+[
+  {
+    "split": "calibration",
+    "name": "BF1_DDoS_AD_3.pcap",
+    "label": "ddos",
+    "source_sha256": "4bad02a797524bb7f95c7fb4bce7d51ef3f24e89b599a1920f79f7ade27e325e",
+    "sha256": "c11dde098746e9571fe7f4f47bb22452afcf622397122510f06dca001bf815ea"
+  },
+  {
+    "split": "calibration",
+    "name": "BF1_DoS_AD_30.pcap",
+    "label": "dos",
+    "source_sha256": "560fa07972bc3434fb8c5a7906c0aebedab321fa3d7a83083ded8afa59dc3482",
+    "sha256": "4f6de64e33cad1895e08930387b0e759205417807170d7b4c81e53c984510f03"
+  },
+  {
+    "split": "calibration",
+    "name": "Delay_DDoS_AD_30.pcap",
+    "label": "ddos",
+    "source_sha256": "5343c58985f01d21290aec749d712d5aef78e10f4327eaa583e9ee5c349e4da5",
+    "sha256": "39169b5b849cab7f2e8e3bd053901e903e4d45e19a1c9a853e2dc2abcfdfc1c2"
+  },
+  {
+    "split": "calibration",
+    "name": "Delay_DoS_AD_30.pcap",
+    "label": "dos",
+    "source_sha256": "4d7c3562c4a41d16ef6dc806bdd0f219b9614a9e3c1b4b74cac3a2cbf413947c",
+    "sha256": "e154cb0d634ffdc409f42e693750dd3b7731eca79b5805751aa3126852d5887d"
+  },
+  {
+    "split": "calibration",
+    "name": "Sub_DDoS_AD_3.pcap",
+    "label": "ddos",
+    "source_sha256": "79fc9e26d313087de264e37778df105ac2be0de8387199388ab13aa207ecd0c0",
+    "sha256": "eadf95edc846846455482a65d7ec1bf8c3ee6fff5c91840905ef7d3137d31cf2"
+  },
+  {
+    "split": "calibration",
+    "name": "WILL_DoS_AD_30.pcap",
+    "label": "dos",
+    "source_sha256": "52f2703f09faec2cd9d61fd5485a7991ebef4e9b380fb0d0b469d353edc757bf",
+    "sha256": "f6779b8b3462bb0388471726a8c2c3ee5ea78d030bed06216d927cb0c0e5ac87"
+  },
+  {
+    "split": "calibration",
+    "name": "run1252.pcap",
+    "label": "dos",
+    "source_sha256": "c8d9f3ca4ff6e0b2fe0e591caceaa8e916dfe3089ab46896a0e8f93f2fb43283",
+    "sha256": "ebb33b731c25a715b05438f23d9c35d3b1d22ca0ca53e33d4243838b94d906a8"
+  },
+  {
+    "split": "calibration",
+    "name": "NormalData35.pcap",
+    "label": "benign",
+    "source_sha256": "8c2a0417367efdcf49bb8b13d24ed552de1b8b174db9f443a0b1e47cd960694c",
+    "sha256": "27188f4f6739dacfc60f9aba2ea6d301d3afe7ce8bae22334e9f6e05891b9989"
+  },
+  {
+    "split": "calibration",
+    "name": "Sound_Sensor.pcap",
+    "label": "benign",
+    "source_sha256": "8e33158f8fa935e48852ba4a1a5c760588aacecbf1427cf7a3b6ec90b0ebc276",
+    "sha256": "09352fa04950ca5647db5e663c88b202b2821c13ac0748ce6d72d7bb348e28b1"
+  },
+  {
+    "split": "calibration",
+    "name": "facebook_audio1a.pcap",
+    "label": "benign",
+    "source_sha256": "00e045c94007b7dcc315c135cbe3218e99bf3555b918c420f3970a1e5b04e4e7",
+    "sha256": "e076b0571306664d9c5e46739245166d35b04a547340d43a8cdf7babfac0809d"
+  },
+  {
+    "split": "calibration",
+    "name": "scan1254.pcap",
+    "label": "port_scan",
+    "source_sha256": "24c6fddd3eddb1a84d34a1bef7a3eaf9073b74ae0a79c9eb85d386e43b973ec8",
+    "sha256": "549af715d281d4703ce22e9677c4a4dd293ae4246dae4bf49f44a6f1fafe9de0"
+  },
+  {
+    "split": "test",
+    "name": "scan1251.pcap",
+    "label": "port_scan",
+    "source_sha256": "0a31913bbbf158d003bcab95d52552ddc71d80f0cf0725c3c3bde261ac1a2b28",
+    "sha256": "cefe31a415818c37104b4fa02c1d864d5b5adb735708bb514fad90cfe0ac5ae0"
+  },
+  {
+    "split": "test",
+    "name": "Password attacks.pcap",
+    "label": "brute_force",
+    "source_sha256": "5e2393acebb92806205eb87bff5dd82cdece3cd183e760b1cf737ed1c8a663c2",
+    "sha256": "2eb87a9d9ec3f401a30b54c34bf7125751bcb893bce9cda59e74c0f1b4d1c818"
+  },
+  {
+    "split": "test",
+    "name": "phValue.pcap",
+    "label": "benign",
+    "source_sha256": "7676af0ae72776ae54fb128adcb55959bbe95729d10313e30b74d96f8c9010f6",
+    "sha256": "0de724b3e361e915b7f60e60a3adf182f1c9ada947ac087718e1d9b8fd162e13"
+  },
+  {
+    "split": "test",
+    "name": "vpn_hangouts_audio1.pcap",
+    "label": "benign",
+    "source_sha256": "523ceb26721c02a597f00743125e61257c987b2a4303afebdfce5f6871ebfa58",
+    "sha256": "dc7fa774c65f454f1b3008d2f9de71057a8d7628b53a6b9a2a9757fa8dec523b"
+  },
+  {
+    "split": "test",
+    "name": "vpn_ftps_B.pcap",
+    "label": "benign",
+    "source_sha256": "4ced53ca8895deb0801cc450aad0b6c32534ad5c864fc71ae39233e78a073331",
+    "sha256": "6e8319cc78acbac29291878871f8dd271b7d0a64e6e621d6eb8b454653cc9049"
+  },
+  {
+    "split": "test",
+    "name": "BF1_DDoS_AD_9.pcap",
+    "label": "ddos",
+    "source_sha256": "b166fc1351dbf186e4bcd2f25a129e5e0434f11f517055e523c88b692ccc3855",
+    "sha256": "f6cb8159a6679f6a81c9cc73c58dc0d6199729fa5535f6a348f73ade8e5c9802"
+  },
+  {
+    "split": "test",
+    "name": "BF1_DoS_AD_20.pcap",
+    "label": "dos",
+    "source_sha256": "7e58862f9eca2ae7339c199d32ebdcc14a716f3a9575a52e6b98914a92396a14",
+    "sha256": "052fe69de03b75a40dfbc2a38d0100f979ef5b72b4adfa7ffcb572d84258f9b8"
+  },
+  {
+    "split": "test",
+    "name": "Delay_DDoS_AD_9.pcap",
+    "label": "ddos",
+    "source_sha256": "ea6e1b2b145b75ef4ce392dcd1df9f102923300fb7a12cf3f7fffbcc8c435486",
+    "sha256": "d2c0a540ba7b89d84100260ec3aa3a9a010beb92375905145c044e5c09fba254"
+  },
+  {
+    "split": "test",
+    "name": "Delay_DoS_AD_20.pcap",
+    "label": "dos",
+    "source_sha256": "9ac1bb8772bde0746f17c5330bd2c3b9e507e631f31738ac8acd95e3cf90c678",
+    "sha256": "51573a7bb53c5f23d6f44746ef45ab169efad8b2d45f40ee14d44a8a35af0c02"
+  },
+  {
+    "split": "test",
+    "name": "NormalData47.pcap",
+    "label": "benign",
+    "source_sha256": "78c0276d516ebcd1cdfcedc01f3f2c42fa3a2a10753647d766500917bcb3965b",
+    "sha256": "95f64ca809b2e40e48bbeda1d260039d680fadf708383d740a8c3c06a680304d"
+  },
+  {
+    "split": "test",
+    "name": "Sub_DDoS_AD_9.pcap",
+    "label": "ddos",
+    "source_sha256": "3b70012f6214e7d86ca594e9bb71110d092fe4d712041f6771619beaae83583e",
+    "sha256": "c1f80f80d6b31bb22cdc84fdf6bfd415ea0232500ce20c1904c3739c51b19f26"
+  },
+  {
+    "split": "test",
+    "name": "Sub_DoS_AD_20.pcap",
+    "label": "dos",
+    "source_sha256": "91c9fa2dc92748d9d210b10e94bdc0f32157d64e203a14f98fdcdb5163bde604",
+    "sha256": "fed97d70d88de5f9b0d21633614e086e466259bcaa86c26855abd737eb4d5435"
+  },
+  {
+    "split": "test",
+    "name": "WILL_DDoS_AD_20.pcap",
+    "label": "ddos",
+    "source_sha256": "1ca16ae44382b217b62cddc55a134690d2c744ab4a8216201ab47ae068cfde8a",
+    "sha256": "edc40378ba728ea114192616fd86cab918ffbbec6cc64f358e3dd2e05bc52df7"
+  },
+  {
+    "split": "test",
+    "name": "WILL_DoS_AD_20.pcap",
+    "label": "dos",
+    "source_sha256": "ce496e35fb1f09a556d088f8a4bd84f8c1c533b9ce8d07b4b0d00f375313f1e1",
+    "sha256": "688d1f2d61952fcdf5b81ad978a7e3508449cee7630147eaa1f8bdf9263b8b38"
+  },
+  {
+    "split": "test",
+    "name": "aim_chat_3a.pcap",
+    "label": "benign",
+    "source_sha256": "e191df75c12e47d885fed09db9203ef7d84981e14936a69b0bbebf43b33eb7f5",
+    "sha256": "bdae76a9ee2b5de4effd9d3785aff9c0a234d02cce726a4ab7d29ee88ef25554"
+  },
+  {
+    "split": "test",
+    "name": "facebook_chat_4a.pcap",
+    "label": "benign",
+    "source_sha256": "87f5db2e1ab2df7aae06f435cce3683053b25a11d40a8aecd8237dcf92a5e7b5",
+    "sha256": "60b527a2835afad70a63f2452f92e72ca1b9ddfa48b29aaaad71adfc4422d6e5"
+  },
+  {
+    "split": "test",
+    "name": "hangouts_chat_4a.pcap",
+    "label": "benign",
+    "source_sha256": "adf78d81f76610b38c0a7c258ad10f5e569fd15bd54e3da53eeab54a0b1b4345",
+    "sha256": "c1e38e7877b771d3297dd95123596556a45dbe049f5853f9c63126ff38351f6c"
+  },
+  {
+    "split": "test",
+    "name": "icq_chat_3a.pcap",
+    "label": "benign",
+    "source_sha256": "264110949f69088290d5827d8cc3f648e3e4a64502fabe335fd7e75071046744",
+    "sha256": "e030ac90bbcf7cc8d69f7870cc444a4cb9c23c92f3e2767f24fb0da258a2d689"
+  },
+  {
+    "split": "test",
+    "name": "sftpUp1.pcap",
+    "label": "benign",
+    "source_sha256": "9223a420ba16c9c358a2ae7887c8a14268d627abf1fe8b96b1f30f1583ae0c84",
+    "sha256": "83c65881e20a4aaa6046098ac7a6181bf277a0626f75e351afe5589344c82f53"
+  },
+  {
+    "split": "test",
+    "name": "sftp_down_3a.pcap",
+    "label": "benign",
+    "source_sha256": "59f912c6690bfec865b761f9ebf4f1c995b0cd1453adb17206b910d6aea89904",
+    "sha256": "103b0b9f95889b691dec6a90834f1df9e7f976a820970683f4315a00823ee18e"
+  },
+  {
+    "split": "test",
+    "name": "sftp_up_2a.pcap",
+    "label": "benign",
+    "source_sha256": "e6a634272801136a15ba31e21b8ad01d9c6e042c6466f7b64d5b2f3051248b3d",
+    "sha256": "bc1307315bce95bc95aee62ba5092cc6ca95ce16a6bbbd53474177f46ed39976"
+  },
+  {
+    "split": "test",
+    "name": "skype_audio2a.pcap",
+    "label": "benign",
+    "source_sha256": "e300d7e0e9e136a643b6a83fa2fb6ebbb4e70d8fc7dfd058fd6fe3b71691ff97",
+    "sha256": "46316c27c5e449745266545ad8b3bc875f0b92b503d319b992acb14e64a75218"
+  },
+  {
+    "split": "test",
+    "name": "vpn_skype_chat1a.pcap",
+    "label": "benign",
+    "source_sha256": "3b7edd244f2415dca5d09ce41a9a32da28e58eb6e5eca93b3501c62b2b26ca16",
+    "sha256": "796c80a670b2ccd601240b33887f9998b8e4df034a1755ad2ed69b1558595eef"
+  }
+]

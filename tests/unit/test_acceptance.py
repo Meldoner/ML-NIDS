@@ -1,8 +1,28 @@
 import struct
+import subprocess
 
 import pytest
 
 from scripts import acceptance, benchmark_rules
+
+
+@pytest.mark.parametrize("memory", [False, True])
+def test_postgres_tmpfs_is_opt_in(monkeypatch, memory):
+    from scripts import verify_dashboard
+
+    commands = []
+
+    def output(args, **kwargs):
+        commands.append(args)
+        return "temporary" if args[1] == "run" else "127.0.0.1:12345"
+
+    monkeypatch.setattr(subprocess, "check_output", output)
+    monkeypatch.setattr(subprocess, "run", lambda args, **kwargs: subprocess.CompletedProcess(args, 0))
+    with verify_dashboard.database((), **({"memory": True} if memory else {})):
+        command = commands[0]
+        assert ("--tmpfs" in command) is memory
+        if memory:
+            assert command[command.index("--tmpfs") + 1] == "/var/lib/postgresql/data:rw,size=2g"
 
 
 def test_identical_alerts_must_match_by_summary_and_multiplicity():

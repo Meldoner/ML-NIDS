@@ -6,6 +6,8 @@ const (
 	secondUS        = 1_000_000
 	windowUS        = 5 * secondUS
 	maxObservations = 250_000 // across all sensor runs
+	duplexPackets   = 20      // one second, in each direction on one UDP pair
+	maxContacts     = 20      // per source over the five-second scan window
 )
 
 // Keys shared by the rules and the context available at prediction time.
@@ -22,6 +24,7 @@ type observation struct {
 	srcPort           uint16
 	closed            *serviceKey
 	probe             bool
+	contact           bool
 	udpPair           bool
 	opening           *synAttempt
 	attempt           *tcpAttempt
@@ -43,6 +46,8 @@ type source struct {
 	packets, syn, ack      uint64
 	syn1, answered1, icmp1 uint64
 	udp, matched           map[string]uint64
+	duplex                 map[uint16]int
+	contacts               int
 	allHosts               map[string]int
 	allPorts               map[uint16]int
 	hosts                  map[string]int
@@ -59,8 +64,11 @@ type hostScan struct {
 }
 
 type target struct {
-	packets uint64
-	sources map[string]int
+	packets    uint64
+	sources    map[string]int
+	udpCredit  uint64
+	udpSenders int
+	nextFlood  int64
 }
 
 type windows struct {
@@ -77,6 +85,7 @@ type windows struct {
 	udpVolume   map[socketPair]uint64
 	closed      map[serviceKey]int
 	readyAt     int64
+	slow        slowTracker
 }
 
 // Snapshot at the current interval. Only selected counts go into the ML input.
@@ -151,12 +160,43 @@ func (w *windows) trackTCP(o *observation, i traffic.Interval) {
 	}
 }
 
+// Only use responses observed before this interval. The current lone SYN
+// is already in syn1. Restrict the source-wide counters to a single service.
+func (w *windows) priorSYNsAnswered(i traffic.Interval, ctx windowStats) bool {
+	f := i.Stats
+	if i.Partial || i.Protocol != "TCP" || i.DstPort == nil || *i.DstPort == 0 ||
+		ctx.SourceHosts != 1 || ctx.SourcePorts != 1 || f.GetPacketCount() != 1 ||
+		f.GetSynCount() != 1 || f.GetPayloadBytes() != 0 || f.GetAckCount() != 0 ||
+		f.GetRstCount() != 0 || f.GetFinCount() != 0 || f.GetPshCount() != 0 || f.GetUrgCount() != 0 {
+		return false
+	}
+	s := w.bySource[i.SrcIP]
+	return s.answered1 > 0 && s.syn1 == s.answered1+1
+}
+
 // A reply can explain at most two datagrams on the very same socket pair.
 // Update both directional totals on insertion and expiry, including reply-first traffic.
 func (w *windows) updateUDP(o observation, expire bool) {
-	if !o.udpPair {
-		return
+	s := w.bySource[o.src]
+	prev := s.udp[o.dst] - s.matched[o.dst]
+	if expire {
+		s.udp[o.dst] -= uint64(o.packets)
+		if s.udp[o.dst] == 0 {
+			delete(s.udp, o.dst)
+		}
+	} else {
+		if s.udp == nil {
+			s.udp = make(map[string]uint64)
+		}
+		s.udp[o.dst] += uint64(o.packets)
 	}
+	if o.udpPair {
+		w.matchUDP(o, expire)
+	}
+	w.byTarget[o.dst].changeUDP(prev, s.udp[o.dst]-s.matched[o.dst])
+}
+
+func (w *windows) matchUDP(o observation, expire bool) {
 	key, reverse := o.pair(), o.reverse()
 	before, replies := w.udpVolume[key], w.udpVolume[reverse]
 	after := before + uint64(o.packets)
@@ -171,6 +211,21 @@ func (w *windows) updateUDP(o observation, expire bool) {
 	if replies == 0 {
 		return
 	}
+	// A pair enters/leaves the duplex set once, even if several remote
+	// peers are using the same local socket. Expiry updates both ends.
+	if replies >= duplexPackets && (before >= duplexPackets) != (after >= duplexPackets) {
+		for _, pair := range [...]socketPair{key, reverse} {
+			s := w.bySource[pair.client]
+			if after >= duplexPackets {
+				if s.duplex == nil {
+					s.duplex = make(map[uint16]int)
+				}
+				s.duplex[pair.src]++
+			} else {
+				decrement(s.duplex, pair.src)
+			}
+		}
+	}
 	adjust := func(pair socketPair, old, next uint64) {
 		s := w.bySource[pair.client]
 		if s.matched == nil {
@@ -182,7 +237,12 @@ func (w *windows) updateUDP(o observation, expire bool) {
 		}
 	}
 	adjust(key, min(before, 2*replies), min(after, 2*replies))
+	peer := w.bySource[o.dst]
+	prev := peer.udp[o.src] - peer.matched[o.src]
 	adjust(reverse, min(replies, 2*before), min(replies, 2*after))
+	if o.src != o.dst { // loopback is already covered by the caller's single delta
+		w.byTarget[o.src].changeUDP(prev, peer.udp[o.src]-peer.matched[o.src])
+	}
 }
 
 func addTarget[K comparable](index map[K]*target, key K, o observation) *target {
@@ -207,6 +267,7 @@ func removeTarget[K comparable](index map[K]*target, key K, o observation) {
 
 // Each observation crosses each boundary once. Both left boundaries are inclusive.
 func (w *windows) expire(now int64) {
+	w.slow.expire(now)
 	for w.short < len(w.active) && w.active[w.short].at < now-secondUS {
 		o := w.active[w.short]
 		s := w.bySource[o.src]
@@ -228,10 +289,6 @@ func (w *windows) expire(now int64) {
 		switch o.protocol {
 		case "UDP":
 			w.updateUDP(o, true)
-			s.udp[o.dst] -= uint64(o.packets)
-			if s.udp[o.dst] == 0 {
-				delete(s.udp, o.dst)
-			}
 		case "ICMP":
 			s.icmp1 -= uint64(o.packets)
 		}
@@ -257,10 +314,13 @@ func (w *windows) expire(now int64) {
 				decrement(s.allPorts, o.port)
 			}
 		}
+		if o.protocol == "UDP" && (o.probe || o.contact) {
+			decrement(w.udpRequests, o.pair())
+		}
+		if o.contact {
+			s.contacts--
+		}
 		if o.probe {
-			if o.protocol == "UDP" {
-				decrement(w.udpRequests, o.pair())
-			}
 			if a := o.attempt; a == nil || !a.answered {
 				decrement(s.hosts, o.dst)
 				if o.port != 0 {
@@ -337,13 +397,18 @@ func (w *windows) observe(i traffic.Interval) (windowStats, []finding) {
 	s.syn += uint64(o.syn)
 	s.ack += uint64(o.ack)
 	s.syn1 += uint64(o.syn)
+	dst := addTarget(w.byTarget, o.dst, o)
 	switch o.protocol {
 	case "UDP":
-		if s.udp == nil {
-			s.udp = make(map[string]uint64)
-		}
-		s.udp[o.dst] += uint64(o.packets)
 		o.udpPair = !i.Partial && i.SrcPort != nil && i.DstPort != nil && o.pair() != o.reverse()
+		// During a sustained two-way exchange, allow a bounded number of
+		// first contacts with both a new host and a new port. Keep the
+		// request direction, flood counts and ML context unchanged.
+		if o.probe && o.udpPair && f.GetPayloadBytes() > 0 && s.duplex[o.srcPort] > 0 &&
+			s.contacts < maxContacts && s.allHosts[o.dst] == 0 && s.allPorts[o.port] == 0 {
+			o.probe, o.contact = false, true
+			s.contacts++
+		}
 		w.updateUDP(o, false)
 	case "ICMP":
 		s.icmp1 += uint64(o.packets)
@@ -372,12 +437,12 @@ func (w *windows) observe(i traffic.Interval) (windowStats, []finding) {
 	}
 	w.trackTCP(&o, i)
 	w.active = append(w.active, o)
-	dst := addTarget(w.byTarget, o.dst, o)
 	svc := addTarget(w.byService, o.serviceKey, o)
 	stats := windowStats{
 		WindowMS: windowUS / 1000, SourcePackets: s.packets, SourcePorts: len(s.allPorts), SourceHosts: len(s.allHosts),
 		TargetPackets: dst.packets, TargetSources: len(dst.sources),
 		ServicePackets: svc.packets, ServiceSources: len(svc.sources),
 	}
-	return stats, s.check(o, f)
+	matches := s.check(o, f)
+	return stats, w.targetRules(o, i, dst, matches)
 }

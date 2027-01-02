@@ -49,6 +49,7 @@ type analyzer struct {
 	waiting      time.Duration
 	output       *json.Encoder
 	onInputs     func(*nids.PredictBatchRequest) // optional in-memory collector, no blocking I/O
+	answeredIDs  []string                        // non-nil only for the offline confirmation export
 	save         func([]episode) error
 	storage      *storage
 	sensors      map[string]sensorState
@@ -202,9 +203,13 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 			state.appendInput(req, i, ctx)
 		}
 		var row mlRow
-		eligible := a.ml != nil && !i.Partial && i.Start >= state.readyAt
+		ready := !i.Partial && i.Start >= state.readyAt
+		eligible := a.ml != nil && ready
 		if eligible {
-			row = mlRow{flow: i, stats: ctx, group: state.group(i, false), scan: state.group(i, true)}
+			row = mlRow{flow: i, stats: ctx, group: state.group(i, false), scan: state.group(i, true),
+				priorSYNsAnswered: state.priorSYNsAnswered(i, ctx)}
+		} else if a.answeredIDs != nil && ready && state.priorSYNsAnswered(i, ctx) {
+			a.answeredIDs = append(a.answeredIDs, i.ID)
 		}
 		for _, match := range matches {
 			a.stats.Alerts++

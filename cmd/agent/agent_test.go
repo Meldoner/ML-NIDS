@@ -112,6 +112,59 @@ func capture(t *testing.T, times ...int64) []byte {
 	return buf.Bytes()
 }
 
+func TestCapturedHeadersMatchFullPacket(t *testing.T) {
+	udp := capture(t, 0)[40:]
+	tcp := make([]byte, 154)
+	tcp[12], tcp[14], tcp[17], tcp[23] = 8, 0x45, 140, 6
+	tcp[46], tcp[47] = 0x60, 0x18 // TCP header with four bytes of options
+	icmp := bytes.Clone(udp)
+	icmp[23] = 1
+	for _, tc := range []struct {
+		data    []byte
+		headers int
+		payload uint32
+	}{
+		{udp, 42, 2}, {tcp, 58, 96}, {icmp, 42, 2},
+	} {
+		full, err := decode(tc.data, len(tc.data))
+		if err != nil || full.payload != tc.payload {
+			t.Fatal(full, err)
+		}
+		short, err := decode(tc.data[:tc.headers], len(tc.data))
+		if err != nil || short != full {
+			t.Fatal(short, full, err)
+		}
+		if _, err := decode(tc.data[:tc.headers-1], len(tc.data)); !errors.Is(err, errMalformed) {
+			t.Fatal("truncated transport header accepted", tc.headers)
+		}
+	}
+}
+
+func TestSnapshotLengthsAndPartialStatus(t *testing.T) {
+	data := capture(t, 0)[40:82]
+	s := newStream(testConfig(), io.Discard)
+	info := gopacket.CaptureInfo{Timestamp: time.UnixMicro(0), Length: 60, CaptureLength: 42}
+	if err := s.frame(data, info); err != nil || s.partial || s.report.HeaderOnly != 1 || s.report.PayloadBytes != 2 {
+		t.Fatal(s.report, err)
+	}
+	info.CaptureLength--
+	if err := s.frame(data, info); err != nil || !s.partial || s.report.Malformed != 1 {
+		t.Fatal(s.report, err)
+	}
+	for _, wire := range []int{41, 42, 43} {
+		if _, err := decode(data, wire); !errors.Is(err, errMalformed) {
+			t.Fatal("invalid wire length", wire)
+		}
+	}
+	for _, change := range [][2]byte{{17, 0}, {17, 19}, {39, 7}, {39, 11}} {
+		invalid := bytes.Clone(data)
+		invalid[change[0]] = change[1]
+		if _, err := decode(invalid, 60); !errors.Is(err, errMalformed) {
+			t.Fatal("accepted inconsistent length", change)
+		}
+	}
+}
+
 func TestReplayRange(t *testing.T) {
 	cfg := testConfig()
 	cfg.fromUS, cfg.untilUS = 100000, 300000

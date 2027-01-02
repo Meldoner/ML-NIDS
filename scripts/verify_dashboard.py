@@ -12,7 +12,6 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 
 import requests
-from playwright.sync_api import expect, sync_playwright
 
 from scripts import captures
 
@@ -21,10 +20,11 @@ IMAGE = "postgres:17-alpine"
 
 
 @contextmanager
-def database(migrations=("001_episodes", "002_history", "003_flows", "004_accounts", "005_reviews")):
+def database(migrations=("001_episodes", "002_history", "003_flows", "004_accounts", "005_reviews"), *, memory=False):
     password = secrets.token_hex(24)
+    storage = ["--tmpfs", "/var/lib/postgresql/data:rw,size=2g"] if memory else []
     container = subprocess.check_output(
-        ["docker", "run", "-d", "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD", IMAGE],
+        ["docker", "run", "-d", *storage, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD", IMAGE],
         env={**os.environ, "POSTGRES_PASSWORD": password}, text=True,
     ).strip()
     try:
@@ -96,6 +96,8 @@ def server(url, key, *, crash=False, stdout=None, with_process=False, **settings
 
 
 def login(page, base, password, username="analyst", *, journal=True):
+    from playwright.sync_api import expect
+
     page.goto(base)
     page.get_by_label("Логин").fill(username)
     page.get_by_label("Пароль", exact=True).fill(password)
@@ -106,6 +108,8 @@ def login(page, base, password, username="analyst", *, journal=True):
 
 
 def main():
+    from playwright.sync_api import expect, sync_playwright
+
     row, revision, reference = captures.development()["fri-scan"]
     path = captures.sample(row, revision, fetch=False)
     original = reference["first_port_scan"]

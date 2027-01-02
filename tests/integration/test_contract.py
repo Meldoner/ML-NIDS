@@ -207,6 +207,29 @@ def test_all_rules_from_offline_intervals(tmp_path):
     assert by_rule["icmp_flood"]["episode_id"] != by_rule["large_icmp"]["episode_id"]
 
 
+@pytest.mark.parametrize("rule,protocol,window,threshold,value,extra", [
+    ("slow_tcp", "TCP", 30000, 15, 16, dict(min_gap_ms=5000, max_payload_bytes=128)),
+    ("slow_tcp", "TCP", 30000, 15, 16, dict(min_gap_ms=5000, max_payload_bytes=256, delayed_resets=True)),
+    ("distributed_udp_flood", "UDP", 1000, 600, 601, dict(source_cap=200, source_count=4)),
+])
+def test_target_rule_evidence(rule, protocol, window, threshold, value, extra):
+    context = dict(window_ms=5000, source_packets=10, source_ports=2, source_hosts=1,
+                   target_packets=700, target_sources=4, service_packets=40, service_sources=1)
+    proof = dict(protocol=protocol, partial=False, window_ms=window, threshold=threshold, value=value, **extra)
+    event = dict(example("episode"), rule=rule, batch_id="batch-1", interval_ids=["id-1"],
+                 detected_at_us=1499449929000000, ml_status="pending", evidence=proof,
+                 dst_port=80, severity="high", context=context)
+    event.pop("port_count")
+    validate("LiveEpisode", event)
+    if "delayed_resets" not in extra:
+        with pytest.raises(ValidationError):
+            validate("LiveEpisode", dict(event, evidence=dict(proof, delayed_resets=True)))
+    for bad in (dict(proof, protocol="ICMP"), dict(proof, window_ms=5000),
+                *({k: v for k, v in proof.items() if k != missing} for missing in extra)):
+        with pytest.raises(ValidationError):
+            validate("LiveEpisode", dict(event, evidence=bad))
+
+
 def test_workspace_snapshots_and_independent_scores():
     summary = {"from_us": 0, "until_us": 3600_000_000, "alerts": None,
                "flows": {"intervals": 1, "packets": 2, "bytes": 200,

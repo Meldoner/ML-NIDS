@@ -15,7 +15,7 @@ MANIFEST = final_data.MANIFEST.with_name("retest-sources.json")
 ROOT = download.CACHE / "retest"
 
 
-def fetch_capture(name, row, fetch, root=None):
+def fetch_capture(name, row, fetch, root=None, *, reserve=0):
     root = root or ROOT
     path = root / name
     if not path.exists() and fetch:
@@ -29,6 +29,8 @@ def fetch_capture(name, row, fetch, root=None):
                     if out.tell() > row["bytes"] + 2**20:
                         raise ValueError("unexpected download size")
             if is_zipfile(data):
+                if shutil.disk_usage(root).free < reserve + row["bytes"] + 32 * 2**20:
+                    raise OSError(f"{name}: insufficient free space for extraction and reserve")
                 unpacked = Path(temp) / "capture"
                 with ZipFile(data) as archive:
                     entry, = archive.infolist()

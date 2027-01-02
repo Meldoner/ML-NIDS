@@ -1,6 +1,6 @@
 # ML-NIDS — обнаружение аномалий в сетевом трафике
 
-В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит срабатывания [девяти правил](docs/experiments/go-rules.md), историю, основания тревог и статистику по источнику, цели и сервису. Подготовлена [выборка для ML](docs/experiments/training.md). Для обучения подготовлен пакет под Windows 11 x64. [Сервис ML на Python](docs/experiments/inference.md) принимает порции по gRPC. [Анализатор дополняет карточки правил](docs/experiments/signals.md) оценками обеих моделей и отдельно показывает сигналы без правил.
+В `main` разрабатывается дипломная версия. [Агент на Go](cmd/agent/main.go) читает Ethernet с интерфейса Linux или из PCAP и PCAPNG. [Анализатор на Go](cmd/analyzer/main.go) принимает сводки по HTTP v2 и распознаёт повторную доставку. В [журнале угроз](docs/experiments/dashboard.md) аналитик видит срабатывания [девяти исходных правил](docs/experiments/go-rules.md) и [двух правил по цели](docs/experiments/targets.md), историю, основания тревог и статистику по источнику, цели и сервису. Подготовлена [выборка для ML](docs/experiments/training.md). Для обучения подготовлен пакет под Windows 11 x64. [Сервис ML на Python](docs/experiments/inference.md) принимает порции по gRPC. [Анализатор дополняет карточки правил](docs/experiments/signals.md) оценками обеих моделей и отдельно показывает сигналы без правил.
 
 **Курсовая работа на Python** сохранена в ветке [`coursework-python`](https://github.com/Meldoner/ML-NIDS/tree/coursework-python) на коммите `924fe51`. В ней находятся агент Scapy, анализатор FastAPI, девять правил, Docker Compose с InfluxDB и Grafana и [инструкция запуска](https://github.com/Meldoner/ML-NIDS/blob/coursework-python/USAGE.md). [Как повторить сравнение](docs/experiments/README.md).
 
@@ -12,7 +12,7 @@
 
 [Первый запуск и восстановление](docs/deployment.md) · [Проверка с отказом PostgreSQL](docs/experiments/deployment.md) · [Манифесты Kubernetes](deploy/kubernetes/kustomization.yaml)
 
-Для стенда на Linux нужны Docker Compose, Make, Python 3, OpenSSL и локальный архив `build/models-slow.zip` из [этапа 16](docs/experiments/slow.md#воспроизведение). Для демонстрации подготовьте `data/baseline/training-fri-scan.pcapng` из [этапа 11](docs/experiments/training.md). Образы собираются без весов и записей трафика.
+Тег образов по умолчанию — `0.16.7`. Для стенда на Linux нужны Docker Compose, Make, Python 3, OpenSSL и локальный архив `build/models-early.zip` из [этапа 16](docs/experiments/early.md#воспроизведение). Для демонстрации подготовьте `data/baseline/training-fri-scan.pcapng` из [этапа 11](docs/experiments/training.md). Образы собираются без весов и записей трафика.
 
 ```bash
 make images
@@ -63,14 +63,14 @@ python -m scripts.verify_analyzer
 
 ## Сервис ML
 
-После `make check` в окружении Python 3.13.1 с локальным `build/models-slow.zip` выполните следующие команды.
+После `make check` в окружении Python 3.13.1 с локальным `build/models-early.zip` выполните следующие команды.
 
 ```bash
 python -m pip install -r tools/model-requirements.txt grpcio==1.86.1
 PYTHONPATH=build/python python -m ml.service
 ```
 
-Метод `Detector.PredictBatch` на `127.0.0.1:50051` принимает до 500 интервалов версии 2. [Подготовка весов и сверка с обучением](docs/experiments/slow.md#воспроизведение).
+Метод `Detector.PredictBatch` на `127.0.0.1:50051` принимает до 500 интервалов версии 2. [Подготовка весов и сверка с обучением](docs/experiments/early.md#воспроизведение).
 
 Чтобы включить оценки в панели, в другом терминале задайте переменные из [инструкции запуска с PostgreSQL](docs/experiments/dashboard.md) и запустите анализатор.
 
@@ -82,7 +82,9 @@ ML_GRPC_ADDR=127.0.0.1:50051 ML_TIMEOUT_MS=1500 build/ml-nids-analyzer
 
 ## Обучающая выборка
 
-**Повторное обучение на Windows 11 x64.** Команда `make windows-slow` упаковывает две проверенные матрицы в [компактный пакет](docs/experiments/windows-slow.md). Для LightGBM используются 1 056 205 окон, для Isolation Forest сохранён фон исходной матрицы. Распакуйте пакет отдельно и запустите `.\train.cmd`. Скачивать заново исходные 86 ГБ не нужно. [Подготовка матриц и воспроизведение](docs/experiments/slow.md#воспроизведение) используют сохранённые контрольные точки первого обучения. Для предыдущей версии доступна команда `make windows-transfer`.
+**[Сравнение моделей 0.16.6 на Windows 11 x64](docs/experiments/windows-compare.md).** Распакуйте `build/ml-nids-compare-0.16.6-win-x64-py313.zip` в отдельный каталог. Для установки зависимостей потребуются CPython 3.13 x64, интернет и 16 ГиБ свободного места с учётом резерва 14 ГиБ. В PowerShell запустите `.\compare.cmd --verify` для проверки или `.\compare.cmd` для полного прогона. Результат для переноса — `build/compare/<дата-время>/results.zip`. Архив включает матрицы обучения, 34 записи в виде числовых массивов и группировщик Go. [Сборка, методика и результаты](docs/experiments/comparison.md). Веса работающего сервиса остаются прежними.
+
+**Повторное обучение на Windows 11 x64.** Команда `make windows-early` упаковывает две проверенные матрицы в [компактный пакет](docs/experiments/windows-early.md). Выборка LightGBM содержит 1 190 141 окно, для Isolation Forest сохранён фон исходной матрицы. Распакуйте пакет отдельно и запустите `.\train.cmd`. Скачивать заново исходные 86 ГБ не нужно. [Подготовка матриц и воспроизведение](docs/experiments/early.md#воспроизведение) используют сохранённые контрольные точки первого обучения. Для прежних версий остаются команды `make windows-slow` и `make windows-transfer`.
 
 **Для первого обучения на Windows 11 x64** нужен Python 3.13.1 x64. Распакуйте архив на диск со свободными 110 ГБ. В PowerShell команда `.\train.cmd --plan` покажет объём загрузки, `.\train.cmd` запустит [обучение на пяти источниках](docs/experiments/windows-training.md) и сохранит `build\models-86gb-mqtt.zip`. На машине разработчика с Docker, Make и Python 3 команда `make windows-training` собирает `build/ml-nids-training-win-x64-py313-86gb-mqtt.zip`. Датасеты скачиваются на Windows. Для выбора числа параллельных эпизодов используйте, например, `.\train.cmd --workers 4`.
 
@@ -99,6 +101,37 @@ make check-training
 Первая загрузка занимает около 271 МБ. Результат в `build/training/` содержит 10 359 примеров из пяти эпизодов разработки. [Отчёт](docs/experiments/training.json) фиксирует типы и порядок всех 26 полей, распределение классов и контрольные суммы CSV.
 
 ## Приёмочные испытания
+
+**[Итоги 0.16.7](docs/experiments/final.md).** Сравнение на Windows 11 и Linux подтвердило выбор LightGBM. Оставлены независимый Isolation Forest, 26 признаков v2 и доверенный архив `build/models-early.zip`. На 23 контрольных файлах правила нашли 7 из 10 атак, гибрид нашёл 9. Верный класс указан в 8 случаях. За 12 335 секунд активного фона модели не добавили ложных карточек. На этих записях осталась одна ложная тревога правила.
+
+Для сверки двух архивов отчётов в окружении обучения выполните `PYTHONPATH=build/python python -m scripts.compare_platforms путь/к/windows/results.zip путь/к/linux/results.zip`. Проверка читает JSON без распаковки весов. [Повтор измерений и аудит выборки](docs/experiments/final.md#воспроизведение) требуют локальных данных.
+
+**[Проверка ложных тревог DoS на датчиках](docs/experiments/sensor.md).** В 0.16.5 учёт предыдущих ответов сервиса устранил обе ложные карточки на Sound Sensor. На 73 прежних записях сохранились все 31 обнаружение гибрида. На двух других датчиках и шести сеансах Zoiper с VPN и без него модели добавили ноль ложных карточек за 98 090 секунд. Веса `build/models-early.zip` и пороги сохранены. После `make check` с локальным Python можно повторить сравнение с 0.16.4. Вариант `early` отключает новое условие, `sensor` включает его.
+
+```bash
+export PYTHONPATH=build/python OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+for series in slow sensors voice; do
+    python -m ml.training.cross_network --set "$series" --variant early --reserve-gib 14 --fetch
+    python -m ml.training.cross_network --set "$series" --variant sensor --reserve-gib 14 --fetch
+done
+```
+
+**[Раннее обнаружение Slowloris и проверка ML](docs/experiments/early.md).** В 0.16.4 на известной записи правило сработало через 22,90 с от первого кадра вместо 1 947,18 с. На 18 контрольных файлах LightGBM правильно определил класс 7 из 8 атак, гибрид нашёл все 8. За 4 275 секунд активного фона модели не добавили ложных карточек. На отдельных профилях старых записей остались ошибки. Для повтора с резервом 14 ГиБ после `make check` нужны локальные Go и Python, для контроля 0.16.3 нужен также `build/models-slow.zip`. Отчёты сохраняются в `build/targets/`.
+
+```bash
+export PYTHONPATH=build/python OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python -m ml.training.cross_network --set holdout --variant previous --fetch
+python -m ml.training.cross_network --set holdout --variant early --fetch
+```
+
+**[Slowloris и распределённый UDP-флуд](docs/experiments/targets.md).** В 0.16.3 агент учитывает кадры с полными заголовками при ограниченной длине захвата. Два новых правила закрыли прежние пропуски на известных записях. На 23 новых файлах правила нашли 5 из 7 эпизодов, гибрид 7. ML добавил 0,278 ложной карточки в час. Все три ошибки ML пришлись на один файл VPN FTPS. Веса и пороги сохранены. Для повтора после `make check` нужны локальный Go, Python и `build/models-slow.zip`. Записи двух новых серий скачиваются во временный каталог по одной, если их нет в локальном кеше. Перед каждым файлом проверяется свободное место с резервом 14 ГиБ.
+
+```bash
+export PYTHONPATH=build/python OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python -m ml.training.cross_network --set targets --variant previous --reserve-gib 14 --fetch
+python -m ml.training.cross_network --set targets --variant current --reserve-gib 14 --fetch
+python -m ml.training.cross_network --set snapshots --variant current --reserve-gib 14 --fetch
+```
 
 **[Проверка медленных атак и флуда](docs/experiments/slow.md).** На 16 записях 0.16.2 обнаружила 6 из 8 атак против 4 у 0.16.1. LightGBM добавил две медленные MQTT-атаки и 0,465 ложной карточки в час. Правила после доработки проверены повторно на тех же файлах. Для двух прогонов нужны оба архива моделей. Загрузка отсутствующих записей занимает до 1,2 ГБ.
 

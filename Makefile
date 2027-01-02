@@ -47,7 +47,13 @@ check-training: check
 	PYTHONPATH=build/python python -m ml.training.prepare
 	diff -u docs/experiments/training.json build/training/report.json
 
-.PHONY: windows-training windows-transfer windows-slow
+.PHONY: windows-training windows-transfer windows-slow windows-early windows-compare
+windows-compare:
+	python3 -m scripts.pack_compare
+
+windows-early:
+	python3 -m scripts.pack_training --early
+
 windows-slow:
 	python3 -m scripts.pack_training --slow
 
@@ -59,7 +65,7 @@ windows-training:
 	python3 -m scripts.pack_training
 
 .PHONY: images check-compose check-kubernetes
-NIDS_VERSION ?= 0.16.2
+NIDS_VERSION ?= 0.16.7
 images: check
 	@set -e; for target in ml analyzer web migrate agent; do \
 		docker build -f tools/check.Dockerfile --target $$target -t ml-nids/$$target:$(NIDS_VERSION) .; \

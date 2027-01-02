@@ -82,10 +82,12 @@ def compare(path, engine_type, legacy=None):
     ], timeout=30, stderr=subprocess.PIPE, env={})
     python = engine_type()
     expected = []
+    observed_at = {}
     for line in raw.splitlines():
         for i in json.loads(line)["intervals"]:
             for alert in python.process_packet(as_coursework(i)):
                 expected.append((i["interval_id"], *identity(alert)))
+                observed_at[i["interval_id"]] = i["first_seen_us"]
     report = verify(path, speed=0)
     events = report["episodes"]
     got = [(e["interval_ids"][0], *identity(e)) for e in events]
@@ -96,6 +98,12 @@ def compare(path, engine_type, legacy=None):
         "only_go_v2": list((Counter(got) - Counter(expected)).elements()),
     }
     if legacy is not None:
+        # A rule may still detect the same event, but on a later interval.
+        result["shift_us_on_common_input"] = [
+            {"rule": key[0], "go_minus_python_us": e["first_seen_us"] - observed_at[interval]}
+            for interval, *key in result["only_python_v2"]
+            for e in events if tuple(key) == identity(e) and (e["interval_ids"][0], *key) in result["only_go_v2"]
+        ]
         # Match repeated alerts of the same kind and endpoints in chronological order.
         old = sorted((identity(e), round(e["timestamp"] * 1e6)) for e in legacy)
         new = sorted((identity(e), e["first_seen_us"]) for e in events)
@@ -150,7 +158,17 @@ def main():
         for _, *key in removed:
             kept.remove(next(e for e in kept if identity(e) == tuple(key)))
         results[name] = compare(captures.sample(row, revision, False), engine, kept)
-        if results[name]["only_python_v2"] != removed or results[name]["only_go_v2"]:
+        expected_python, expected_go = list(removed), []
+        if name == "fri-ddos":
+            # Since 0.16.2, answered handshakes no longer contribute to SYN flood.
+            # Check both interval IDs and the shift on the identical 100 ms input.
+            key = ("syn_flood", "high", "172.16.0.1", "192.168.10.50", 80)
+            expected_python.insert(1, ("369", *key))
+            expected_go.append(("528", *key))
+            if (results[name]["shift_us_on_common_input"] != [{"rule": "syn_flood", "go_minus_python_us": 29274}]
+                    or results[name]["delta_us_vs_legacy"] != [{"rule": "syn_flood", "go_minus_python_us": 19285}]):
+                raise ValueError(f"{name}: unexpected flood timestamp")
+        if results[name]["only_python_v2"] != expected_python or results[name]["only_go_v2"] != expected_go:
             raise ValueError(f"{name}: different alerts on common input: {results[name]}")
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "intervals.pcap"

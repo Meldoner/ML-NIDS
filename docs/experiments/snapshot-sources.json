@@ -1,0 +1,51 @@
+{
+  "DDoS-UDP_Flood10.pcap": {
+    "url": "https://huggingface.co/datasets/somnath0100/CICIoT2023Small/resolve/a3942ec7076352ec8cd0d7b2c5f7ee78d772a945/PCAPS/DDoS-UDP_Flood/DDoS-UDP_Flood10.pcap",
+    "bytes": 67108848,
+    "sha256": "0634b0d41adfa6f1ee377faa69fae5b79df6aa140cb3f7bd5d8b163afcba4f26",
+    "first_us": 1662057587458400,
+    "end_us": 1662057678696965,
+    "prefix": true,
+    "label": "ddos",
+    "protocol": "UDP",
+    "destinations": [
+      "192.168.137.80"
+    ],
+    "sources": [
+      "192.168.137.25",
+      "192.168.137.68",
+      "192.168.137.178",
+      "192.168.137.183",
+      "192.168.137.195",
+      "192.168.137.198",
+      "192.168.137.233"
+    ]
+  },
+  "BenignTraffic1.pcap": {
+    "url": "https://huggingface.co/datasets/somnath0100/CICIoT2023Small/resolve/8a0e06d647839aca674fd3ba2e308a20710f2c3a/PCAPS/Benign_Final/BenignTraffic1.pcap",
+    "bytes": 67108756,
+    "sha256": "20c62df049a894428ba4bd109db96f98848d0bd883e933da355968e5746a1094",
+    "first_us": 1665196228319349,
+    "end_us": 1665201071527301,
+    "prefix": true,
+    "label": "benign"
+  },
+  "BenignTraffic2.pcap": {
+    "url": "https://huggingface.co/datasets/somnath0100/CICIoT2023Small/resolve/a3942ec7076352ec8cd0d7b2c5f7ee78d772a945/PCAPS/Benign_Final/BenignTraffic2.pcap",
+    "bytes": 67108836,
+    "sha256": "bb47f060072fde5c734c65689dc90f024c7fb1e043d880afba91ef7840a407d9",
+    "first_us": 1665222321039751,
+    "end_us": 1665227239893771,
+    "prefix": true,
+    "label": "benign"
+  },
+  "BenignTraffic3.pcap": {
+    "url": "https://huggingface.co/datasets/somnath0100/CICIoT2023Small/resolve/a3942ec7076352ec8cd0d7b2c5f7ee78d772a945/PCAPS/Benign_Final/BenignTraffic3.pcap",
+    "bytes": 67108816,
+    "sha256": "63e0bdcc3820e23a56bb7db299fcf09051391ff04a99135793180092fe086aac",
+    "first_us": 1665251241040961,
+    "end_us": 1665256251353261,
+    "prefix": true,
+    "label": "benign"
+  }
+}

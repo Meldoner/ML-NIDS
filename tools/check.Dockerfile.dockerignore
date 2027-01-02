@@ -5,9 +5,12 @@
 !ml/service/release.json
 !ml/training/refinement.json
 !ml/training/refined-release.json
+!ml/training/comparison.json
+!tools/compare.cmd
 !ml/training/transfer.json
 !ml/training/transfer-release.json
 !ml/training/slow.json
+!ml/training/slow-release.json
 !tools/training-requirements.txt
 !tools/model-requirements.txt
 !.github/workflows/check.yml

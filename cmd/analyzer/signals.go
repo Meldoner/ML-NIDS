@@ -52,7 +52,7 @@ func (row mlRow) target(kind string) *signalGroup {
 
 func family(kind string) string {
 	switch kind {
-	case "dos", "ddos", "syn_flood", "icmp_flood", "udp_flood":
+	case "dos", "ddos", "syn_flood", "icmp_flood", "udp_flood", "distributed_udp_flood", "slow_tcp":
 		return "flood"
 	}
 	return kind
@@ -89,13 +89,17 @@ func (g *signalGroup) card(kind string, seed episode) *episode {
 	return &seed
 }
 
-// A later rule promotes an ML-only card without changing its public ID.
+// Prefer evidence from multiple senders or repeated slow writes over a
+// single sender's rate. Keep the same public card, including a prior ML hit.
 func (g *signalGroup) rule(event episode) (*episode, bool) {
 	e := g.card(event.Rule, event)
-	if e.Rule != "" && e.SignalRevision > 0 {
+	upgrade := (e.Rule == "udp_flood" && event.Rule == "distributed_udp_flood") ||
+		(e.Rule == "syn_flood" && event.Rule == "slow_tcp")
+	if e.Rule != "" && e.SignalRevision > 0 && !upgrade {
 		return e, false
 	}
 	event.ID, event.Assessments = e.ID, e.Assessments
+	event.ReviewStatus = e.ReviewStatus
 	event.DetectedAt = min(event.DetectedAt, e.DetectedAt)
 	event.SignalRevision = e.SignalRevision + 1
 	if len(e.Assessments) > 0 {
@@ -108,7 +112,7 @@ func (g *signalGroup) rule(event episode) (*episode, bool) {
 
 // Only the first qualifying tick of each class is needed within the current second.
 // A retry or two flows in the same 100 ms tick cannot confirm each other.
-func (g *signalGroup) lightSignal(tick int64, m *nids.ModelResult) bool {
+func (g *signalGroup) lightSignal(tick int64, m *nids.ModelResult, priorSYNsAnswered bool) bool {
 	if !m.GetTriggered() && !m.GetNeedsConfirmation() {
 		return false
 	}
@@ -116,6 +120,11 @@ func (g *signalGroup) lightSignal(tick int64, m *nids.ModelResult) bool {
 		g.version, g.firstTick = m.ModelVersion, make(map[string]int64)
 	}
 	kind := m.GetPredictedClass()
+	// A lone SYN after successful exchanges cannot confirm a moderate DoS
+	// prediction or serve as its first tick. Immediate signals still qualify.
+	if priorSYNsAnswered && kind == "dos" && m.GetNeedsConfirmation() {
+		return false
+	}
 	first, ok := g.firstTick[kind]
 	if !ok || first/secondUS != tick/secondUS {
 		g.firstTick[kind] = tick

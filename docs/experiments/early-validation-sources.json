@@ -1,0 +1,227 @@
+{
+  "BF1_DDoS_AD_9.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FBasic%20Connect%20Flooding%2FDDoS%2FPcap%20Files%2FBF1_DDoS_AD_9.pcap",
+    "bytes": 50000044,
+    "sha256": "b166fc1351dbf186e4bcd2f25a129e5e0434f11f517055e523c88b692ccc3855",
+    "first_us": 1623974064852873,
+    "end_us": 1623974638971478,
+    "label": "ddos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "BF1_DoS_AD_20.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FBasic%20Connect%20Flooding%2FDoS%2FPcap%20Files%2FBF1_DoS_AD_20.pcap",
+    "bytes": 50000088,
+    "sha256": "7e58862f9eca2ae7339c199d32ebdcc14a716f3a9575a52e6b98914a92396a14",
+    "first_us": 1623913485309347,
+    "end_us": 1623914610444744,
+    "label": "dos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "Delay_DDoS_AD_9.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FDelayed%20Connect%20Flooding%2FDDoS%2FPcap%20Files%2FDelay_DDoS_AD_9.pcap",
+    "bytes": 50000068,
+    "sha256": "ea6e1b2b145b75ef4ce392dcd1df9f102923300fb7a12cf3f7fffbcc8c435486",
+    "first_us": 1623986259826843,
+    "end_us": 1623987515241330,
+    "label": "ddos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "Delay_DoS_AD_20.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FDelayed%20Connect%20Flooding%2FDoS%2FPcap%20Files%2FDelay_DoS_AD_20.pcap",
+    "bytes": 50000124,
+    "sha256": "9ac1bb8772bde0746f17c5330bd2c3b9e507e631f31738ac8acd95e3cf90c678",
+    "first_us": 1624421525946366,
+    "end_us": 1624423518159105,
+    "label": "dos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "NormalData47.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FNormalData%2FPcap%20Files%2FNormalData47.pcap",
+    "bytes": 50000012,
+    "sha256": "78c0276d516ebcd1cdfcedc01f3f2c42fa3a2a10753647d766500917bcb3965b",
+    "first_us": 1624515137770952,
+    "end_us": 1624515720752578,
+    "label": "benign"
+  },
+  "Sub_DDoS_AD_9.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FInvalid%20Subscription%20Flooding%2FDDoS%2FPcap%20Files%2FSub_DDoS_AD_9.pcap",
+    "bytes": 50000024,
+    "sha256": "3b70012f6214e7d86ca594e9bb71110d092fe4d712041f6771619beaae83583e",
+    "first_us": 1624003937874686,
+    "end_us": 1624004321884286,
+    "label": "ddos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "Sub_DoS_AD_20.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FInvalid%20Subscription%20Flooding%2FDoS%2FPcap%20Files%2FSub_DoS_AD_20.pcap",
+    "bytes": 50000740,
+    "sha256": "91c9fa2dc92748d9d210b10e94bdc0f32157d64e203a14f98fdcdb5163bde604",
+    "first_us": 1624507463471669,
+    "end_us": 1624507701786387,
+    "label": "dos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "WILL_DDoS_AD_20.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FConnect%20Flooding%20with%20WILL%20payload%2FDDoS%2FPcap%20Files%2FWILL_DDoS_AD_20.pcap",
+    "bytes": 50000004,
+    "sha256": "1ca16ae44382b217b62cddc55a134690d2c744ab4a8216201ab47ae068cfde8a",
+    "first_us": 1624632457734224,
+    "end_us": 1624632848967806,
+    "label": "ddos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "WILL_DoS_AD_20.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/alaaalatram/dosddos-mqtt-iot/DoS-DDoS-MQTT-IoT_Dataset%2FConnect%20Flooding%20with%20WILL%20payload%2FDoS%2FPcap%20Files%2FWILL_DoS_AD_20.pcap",
+    "bytes": 50001248,
+    "sha256": "ce496e35fb1f09a556d088f8a4bd84f8c1c533b9ce8d07b4b0d00f375313f1e1",
+    "first_us": 1624613053439764,
+    "end_us": 1624613564609901,
+    "label": "dos",
+    "protocol": "TCP",
+    "dst_port": 1883,
+    "sources": [
+      "192.168.90.100",
+      "192.168.90.101",
+      "192.168.90.102"
+    ],
+    "destinations": [
+      "192.168.80.49"
+    ]
+  },
+  "aim_chat_3a.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/caiyafang/iscx-vpn-nonvpn-2016-complete-pcaps/NonVPN-PCAPs-01%2Faim_chat_3a.pcap",
+    "bytes": 766138,
+    "sha256": "e191df75c12e47d885fed09db9203ef7d84981e14936a69b0bbebf43b33eb7f5",
+    "first_us": 1430325788001040,
+    "end_us": 1430326428023219,
+    "label": "benign"
+  },
+  "facebook_chat_4a.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/caiyafang/iscx-vpn-nonvpn-2016-complete-pcaps/NonVPN-PCAPs-01%2Ffacebook_chat_4a.pcap",
+    "bytes": 877992,
+    "sha256": "87f5db2e1ab2df7aae06f435cce3683053b25a11d40a8aecd8237dcf92a5e7b5",
+    "first_us": 1430326873887123,
+    "end_us": 1430327493053302,
+    "label": "benign"
+  },
+  "hangouts_chat_4a.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/caiyafang/iscx-vpn-nonvpn-2016-complete-pcaps/NonVPN-PCAPs-02%2Fhangouts_chat_4a.pcap",
+    "bytes": 3128608,
+    "sha256": "adf78d81f76610b38c0a7c258ad10f5e569fd15bd54e3da53eeab54a0b1b4345",
+    "first_us": 1430328026116246,
+    "end_us": 1430328696152880,
+    "label": "benign"
+  },
+  "icq_chat_3a.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/caiyafang/iscx-vpn-nonvpn-2016-complete-pcaps/NonVPN-PCAPs-02%2Ficq_chat_3a.pcap",
+    "bytes": 125759,
+    "sha256": "264110949f69088290d5827d8cc3f648e3e4a64502fabe335fd7e75071046744",
+    "first_us": 1430324727323512,
+    "end_us": 1430325427602997,
+    "label": "benign"
+  },
+  "sftpUp1.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/caiyafang/iscx-vpn-nonvpn-2016-complete-pcaps/NonVPN-PCAPs-03%2FsftpUp1.pcap",
+    "bytes": 98838730,
+    "sha256": "9223a420ba16c9c358a2ae7887c8a14268d627abf1fe8b96b1f30f1583ae0c84",
+    "first_us": 1427978820174429,
+    "end_us": 1427979000436844,
+    "label": "benign"
+  },
+  "sftp_down_3a.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/caiyafang/iscx-vpn-nonvpn-2016-complete-pcaps/NonVPN-PCAPs-03%2Fsftp_down_3a.pcap",
+    "bytes": 93636206,
+    "sha256": "59f912c6690bfec865b761f9ebf4f1c995b0cd1453adb17206b910d6aea89904",
+    "first_us": 1430756436798163,
+    "end_us": 1430756523356789,
+    "label": "benign"
+  },
+  "sftp_up_2a.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/caiyafang/iscx-vpn-nonvpn-2016-complete-pcaps/NonVPN-PCAPs-03%2Fsftp_up_2a.pcap",
+    "bytes": 95815452,
+    "sha256": "e6a634272801136a15ba31e21b8ad01d9c6e042c6466f7b64d5b2f3051248b3d",
+    "first_us": 1430763253970951,
+    "end_us": 1430763334159296,
+    "label": "benign"
+  },
+  "skype_audio2a.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/caiyafang/iscx-vpn-nonvpn-2016-complete-pcaps/NonVPN-PCAPs-03%2Fskype_audio2a.pcap",
+    "bytes": 9336216,
+    "sha256": "e300d7e0e9e136a643b6a83fa2fb6ebbb4e70d8fc7dfd058fd6fe3b71691ff97",
+    "first_us": 1427826070312337,
+    "end_us": 1427826657979115,
+    "label": "benign"
+  },
+  "vpn_skype_chat1a.pcap": {
+    "url": "https://api.kaggle.com/v1/datasets/download/caiyafang/iscx-vpn-nonvpn-2016-complete-pcaps/VPN-PCAPs-02%2Fvpn_skype_chat1a.pcap",
+    "bytes": 849211,
+    "sha256": "3b7edd244f2415dca5d09ce41a9a32da28e58eb6e5eca93b3501c62b2b26ca16",
+    "first_us": 1433352683448876,
+    "end_us": 1433353670247218,
+    "label": "benign",
+    "raw_ip": true
+  }
+}

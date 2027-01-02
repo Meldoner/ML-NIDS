@@ -11,7 +11,7 @@ from nids.v1 import predict_pb2 as pb
 from nids.v1 import predict_pb2_grpc as rpc
 
 from ml import features
-from ml.service.detector import RELEASE, light_signal
+from ml.service.detector import RELEASE, forest_signal, light_signal
 from ml.training import slow, transfer, train
 
 
@@ -24,7 +24,7 @@ def reference():
         config = json.loads(transfer.CONFIG.read_text())
         assert config["training"] == audit["sha256"]
         forest, boost = train.fit(x, y, Path(folder), dict(train.BOOST, **config["boost"]),
-                                  supplement=slow.supplement())
+                                  supplement=slow.supplement(slow.EARLY_DATA, early=True))
         for filename, digest in RELEASE["sha256"].items():
             assert train.digest(Path(folder) / filename) == digest, filename
     rows = np.concatenate([x[np.flatnonzero(y == label)[:100]] for label in range(len(train.CLASSES))])
@@ -52,7 +52,7 @@ def main():
         assert result.interval_id == str(i) and a.status == b.status == pb.MODEL_STATUS_OK
         assert b.predicted_class == train.CLASSES[p.argmax()]
         limits = RELEASE["thresholds"]
-        assert a.triggered == (score >= limits["isolation_forest"])
+        assert a.triggered == forest_signal(rows[i], score, limits)
         assert (b.triggered, b.needs_confirmation) == light_signal(b.predicted_class, 1 - p[0], limits)
         np.testing.assert_allclose([a.score, b.score], [score, 1 - p[0]], atol=1e-12, rtol=0)
     print(f"{len(rows)} intervals matched, 100 RPCs, p50/p95/p99 ms", np.percentile(durations, [50, 95, 99]))

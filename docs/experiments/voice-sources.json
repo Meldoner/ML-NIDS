@@ -1,0 +1,65 @@
+{
+  "nonvpn_voip_capture1.pcap": {
+    "url": "https://archive.ll.mit.edu/datasets/vnat/VNAT_release_1.zip",
+    "deflate_offset": 19426373065,
+    "compressed_bytes": 9669578,
+    "bytes": 16221820,
+    "sha256": "8dd21315e855d526532a881c8071ff99ea0062a2dbd752d04a04eb54d418468f",
+    "first_us": 1560949477388037,
+    "end_us": 1560951276264212,
+    "label": "benign",
+    "raw_ip": true
+  },
+  "nonvpn_voip_capture2.pcap": {
+    "url": "https://archive.ll.mit.edu/datasets/vnat/VNAT_release_1.zip",
+    "deflate_offset": 19436042726,
+    "compressed_bytes": 6350746,
+    "bytes": 10742119,
+    "sha256": "46fc6a1b79bc7418183bfdbe88ba18b928e99a399121a2c0db3ce70c03796174",
+    "first_us": 1563476882291180,
+    "end_us": 1563478694197518,
+    "label": "benign",
+    "raw_ip": true
+  },
+  "nonvpn_voip_capture3.pcap": {
+    "url": "https://archive.ll.mit.edu/datasets/vnat/VNAT_release_1.zip",
+    "deflate_offset": 19442393555,
+    "compressed_bytes": 5345974,
+    "bytes": 9140711,
+    "sha256": "5a1124617c4a2c9dafeb9f15c4d40d0491014dcce6c5fbd02d1176d07cdce4e0",
+    "first_us": 1563991406802442,
+    "end_us": 1563993099584675,
+    "label": "benign",
+    "raw_ip": true
+  },
+  "vpn_voip_capture1.pcap": {
+    "url": "https://archive.ll.mit.edu/datasets/vnat/VNAT_release_1.zip",
+    "deflate_offset": 34221050781,
+    "compressed_bytes": 26842680,
+    "bytes": 34153494,
+    "sha256": "7123eedbc5bba301dece03372af46f9357c78052bb10ffb2446b345b677228c3",
+    "first_us": 1560952241630846,
+    "end_us": 1560954040569037,
+    "label": "benign"
+  },
+  "vpn_voip_capture2.pcap": {
+    "url": "https://archive.ll.mit.edu/datasets/vnat/VNAT_release_1.zip",
+    "deflate_offset": 34247893541,
+    "compressed_bytes": 10025698,
+    "bytes": 12715954,
+    "sha256": "64323dc76dcfe219347a1791fb22594fec7c799431493d6ccc266ae7ef40ba7b",
+    "first_us": 1563564778704859,
+    "end_us": 1563565706153403,
+    "label": "benign"
+  },
+  "vpn_voip_capture3.pcap": {
+    "url": "https://archive.ll.mit.edu/datasets/vnat/VNAT_release_1.zip",
+    "deflate_offset": 34257919319,
+    "compressed_bytes": 16070849,
+    "bytes": 20334338,
+    "sha256": "6c0d8d7fabceb65f8fa7420668ba6b58f90f5f5a4dd6ac5604be579df97c9dc2",
+    "first_us": 1563977340476908,
+    "end_us": 1563979161984962,
+    "label": "benign"
+  }
+}

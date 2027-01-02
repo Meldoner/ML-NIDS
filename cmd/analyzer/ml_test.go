@@ -101,20 +101,20 @@ func TestConfirmationByCaptureTick(t *testing.T) {
 	var g signalGroup
 	moderate := mlResult("1", false, false).Lightgbm
 	moderate.NeedsConfirmation = new(true)
-	if g.lightSignal(0, moderate) || g.lightSignal(0, moderate) || !g.lightSignal(100000, moderate) ||
-		g.lightSignal(1000000, moderate) {
+	if g.lightSignal(0, moderate, false) || g.lightSignal(0, moderate, false) || !g.lightSignal(100000, moderate, false) ||
+		g.lightSignal(1000000, moderate, false) {
 		t.Fatal("wrong confirmation boundary")
 	}
 	moderate.ModelVersion = "other"
-	if g.lightSignal(1100000, moderate) {
+	if g.lightSignal(1100000, moderate, false) {
 		t.Fatal("mixed model versions")
 	}
 	strong := mlResult("1", false, true).Lightgbm
-	if !g.lightSignal(2000000, strong) {
+	if !g.lightSignal(2000000, strong, false) {
 		t.Fatal("strong score blocked")
 	}
 	moderate.ModelVersion = strong.ModelVersion
-	if !g.lightSignal(2100000, moderate) {
+	if !g.lightSignal(2100000, moderate, false) {
 		t.Fatal("strong score did not qualify as earlier tick")
 	}
 }
@@ -231,7 +231,7 @@ func TestModerateScoresNeedSameClassAndVersion(t *testing.T) {
 		if j == 3 {
 			m.ModelVersion = "updated"
 		}
-		if g.lightSignal(int64(j)*100000, m) != want {
+		if g.lightSignal(int64(j)*100000, m, false) != want {
 			t.Fatal(j)
 		}
 	}

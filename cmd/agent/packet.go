@@ -38,9 +38,13 @@ const (
 	urg
 )
 
-// Decode only up to the transport header. IPv4's length excludes Ethernet padding.
-func decode(data []byte) (packet, error) {
+// A snapshot may omit payload. Require the complete headers and verify that
+// the declared IP datagram would fit on the wire, excluding Ethernet padding.
+func decode(data []byte, wire int) (packet, error) {
 	var p packet
+	if wire < len(data) {
+		return p, errMalformed
+	}
 	var eth layers.Ethernet
 	if err := eth.DecodeFromBytes(data, gopacket.NilDecodeFeedback); err != nil {
 		return p, errMalformed
@@ -58,8 +62,16 @@ func decode(data []byte) (packet, error) {
 	}
 	var ip layers.IPv4
 	if err := ip.DecodeFromBytes(body, gopacket.NilDecodeFeedback); err != nil ||
-		ip.Version != 4 || int(ip.Length) > len(body) || len(ip.Payload) > 65535 {
+		ip.Version != 4 || int(ip.Length) > wire-(len(data)-len(body)) || len(ip.Payload) > 65535 {
 		return p, errMalformed
+	}
+	size := len(ip.Payload)
+	if wire > len(data) {
+		// With IPv4 length zero (offload) only the full buffer gives the size.
+		if binary.BigEndian.Uint16(body[2:4]) == 0 {
+			return p, errMalformed
+		}
+		size = int(ip.Length) - len(ip.Contents)
 	}
 	if ip.FragOffset != 0 || ip.Flags&layers.IPv4MoreFragments != 0 {
 		return p, errFragment
@@ -74,24 +86,24 @@ func decode(data []byte) (packet, error) {
 		}
 		p.protocol = "TCP"
 		p.sport, p.dport = uint16(tcp.SrcPort), uint16(tcp.DstPort)
-		p.payload = uint32(len(tcp.Payload))
+		p.payload = uint32(size - len(tcp.Contents))
 		p.flags = binary.BigEndian.Uint16(tcp.Contents[12:14]) & 0x1ff // NS through FIN
 	case layers.IPProtocolUDP:
 		var udp layers.UDP
 		if err := udp.DecodeFromBytes(ip.Payload, gopacket.NilDecodeFeedback); err != nil ||
-			udp.Length == 0 || int(udp.Length) > len(ip.Payload) {
+			udp.Length == 0 || int(udp.Length) > size {
 			return p, errMalformed
 		}
 		p.protocol = "UDP"
 		p.sport, p.dport = uint16(udp.SrcPort), uint16(udp.DstPort)
-		p.payload = uint32(len(udp.Payload))
+		p.payload = uint32(udp.Length) - 8
 	case layers.IPProtocolICMPv4:
 		var icmp layers.ICMPv4
 		if err := icmp.DecodeFromBytes(ip.Payload, gopacket.NilDecodeFeedback); err != nil {
 			return p, errMalformed
 		}
 		p.protocol = "ICMP"
-		p.payload = uint32(len(icmp.Payload))
+		p.payload = uint32(size - len(icmp.Contents))
 	default:
 		p.protocol = "OTHER"
 	}

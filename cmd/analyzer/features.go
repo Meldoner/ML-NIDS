@@ -84,8 +84,11 @@ func (w *windows) appendInput(req *nids.PredictBatchRequest, i traffic.Interval,
 
 // Read the agent's NDJSON with no listener, credentials, or persistent state.
 // The same accept path handles ordering, duplicate batches and rule windows.
-func exportBatches(in io.Reader, out io.Writer, training, includeRules bool) error {
+func exportBatches(in io.Reader, out io.Writer, training, includeRules, includeConfirmation bool) error {
 	a := newAnalyzer("", io.Discard)
+	if includeConfirmation {
+		a.answeredIDs = []string{}
+	}
 	var matches map[string][]string
 	if includeRules {
 		matches = make(map[string][]string)
@@ -132,6 +135,12 @@ func exportBatches(in io.Reader, out io.Writer, training, includeRules bool) err
 					return err
 				}
 				clear(matches)
+			}
+			if includeConfirmation {
+				if err := json.NewEncoder(out).Encode(a.answeredIDs); err != nil {
+					return err
+				}
+				a.answeredIDs = a.answeredIDs[:0]
 			}
 			if result == nil {
 				if _, err := io.WriteString(out, "null\n"); err != nil {
