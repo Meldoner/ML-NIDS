@@ -70,6 +70,7 @@ services:
       METRICS_TOKEN_FILE: /run/secrets/metrics
       SPOOL_DIR: /queue/results
       SPOOL_MAX_BYTES: ${SPOOL_MAX_BYTES:-67108864}
+      ML_RECOVERY_MAX_BYTES: ${ML_RECOVERY_MAX_BYTES:-16777216}
       TLS_CERT_FILE: /tls/tls.crt
       TLS_KEY_FILE: /tls/tls.key
       SSL_CERT_FILE: /tls/ca.crt

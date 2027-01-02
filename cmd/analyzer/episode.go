@@ -28,6 +28,7 @@ type evidence struct {
 }
 
 type episode struct {
+	pendingML      int                   // in-flight rule assessments, never persisted
 	SignalRevision int                   `json:"signal_revision,omitempty"`
 	Assessments    map[string]assessment `json:"assessments,omitempty"`
 	Context        windowStats           `json:"context"`

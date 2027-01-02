@@ -2,18 +2,23 @@
 import argparse
 from collections import Counter
 import json
+from pathlib import Path
 import secrets
 import subprocess
+import tempfile
 from threading import Event
+import time
 
+import grpc
 import requests
 from playwright.sync_api import expect, sync_playwright
 
 from ml.service.__main__ import start
 from ml.service.detector import light_signal, load
+from nids.v1 import predict_pb2 as pb
 from scripts import captures
 from scripts.verify_dashboard import BUILD, bootstrap, create_analyst, database, login, server
-from scripts.verify_storage import wait
+from scripts.verify_storage import connections, wait
 
 
 def send(base, key, run, start, end):
@@ -108,6 +113,124 @@ def check(address, page, gate):
             print("Interrupted ML request closed on restart, completed scores retained")
 
 
+def check_idle_recovery(address):
+    """A rule fills one disk block while PostgreSQL is down. Its scores must follow unaided."""
+    key, token = secrets.token_hex(24), secrets.token_hex(24)
+    with database(memory=True) as (url, sql, container), server(
+        url, key, ML_GRPC_ADDR=address, METRICS_TOKEN=token, SPOOL_MAX_BYTES="4096", ML_RECOVERY_MAX_BYTES="0"
+    ) as base:
+        def metrics():
+            response = requests.get(base + "/metrics", headers={"Authorization": "Bearer " + token}, timeout=3)
+            response.raise_for_status()
+            return {k.removeprefix("ml_nids_"): float(v) for k, v in
+                    (line.split() for line in response.text.splitlines()
+                     if line.startswith("ml_nids_") and "{" not in line)}
+
+        connections(container, False)
+        try:
+            send(base, key, "idle", 0, 1)
+            original = send(base, key, "idle", 1, 22)
+            wait(lambda: metrics()["unconfirmed_alerts"] == 1)
+            blocked = metrics()
+            assert blocked["spool_records"] == blocked["spool_blocked"] == 1
+            assert blocked["ml_scored_intervals_total"] == 21
+        finally:
+            connections(container, True)
+
+        # No more agent requests until the complete card has reached PostgreSQL.
+        wait(lambda: sql("SELECT count(*) FROM analysis_results") == "2")
+        wait(lambda: metrics()["spool_records"] == 0)
+        restored = metrics()
+        assert restored["unconfirmed_alerts"] == restored["spool_blocked"] == 0
+        assert restored["batches_total"] == 2 and restored["duplicates_total"] == 0
+
+        def snapshot():
+            assert sql("SELECT count(*) FROM episodes") == "1"
+            card = json.loads(sql("SELECT payload FROM episodes"))
+            assert card["ml_status"] == "ready" and card["revision"] == 2
+            assert set(card["assessments"]) == {"lightgbm", "isolation_forest"}
+            results = sql("SELECT result_id FROM analysis_results ORDER BY result_id").splitlines()
+            assert results == sorted(m["id"] for m in card["assessments"].values())
+            return card, results
+
+        ready = snapshot()
+        time.sleep(1.2)  # another retry interval must not produce an extra revision
+        assert snapshot() == ready
+        again = send(base, key, "idle", 1, 22)
+        assert again["duplicate"] and again["received_at_us"] == original["received_at_us"]
+        assert snapshot() == ready
+        final = metrics()
+        assert final["ml_scored_intervals_total"] == 21 and final["duplicates_total"] == 1
+        assert final["write_failures_total"] == restored["write_failures_total"]
+        assert final["spool_records"] == final["unconfirmed_alerts"] == 0
+        print("Idle recovery after full spool: 1 card, revision 2, 2 scores, unchanged on retry")
+
+
+def check_crash_recovery(address, page, gate):
+    """Crash after prediction with the main queue full, then replay after SQL commit."""
+    admin, analyst, key = (secrets.token_hex(24) for _ in range(3))
+    with database(memory=True) as (url, sql, _), tempfile.TemporaryDirectory() as volume:
+        bootstrap(url, admin)
+        config = dict(SPOOL_DIR=volume, SPOOL_MAX_BYTES="4096")
+
+        def files():
+            return sorted(Path(volume).glob("*.json"))
+
+        def history():
+            cards = sql("SELECT payload FROM episodes ORDER BY payload->>'episode_id'")
+            scores = sql("SELECT result_id FROM analysis_results ORDER BY result_id")
+            return [json.loads(row) for row in cards.splitlines()], scores.splitlines()
+
+        with server(url, key, crash=True, ML_GRPC_ADDR=address, ML_TIMEOUT_MS="2000", **config) as base:
+            create_analyst(base, admin, analyst)
+            login(page, base, analyst)
+            sql("ALTER TABLE episodes RENAME TO offline")
+            # Admit both jobs before the first answer fills the reserve.
+            gate.clear()
+            try:
+                for run, end in (("rule", 22), ("only", 18)):
+                    send(base, key, run, 0, 1)
+                    send(base, key, run, 1, end)
+            finally:
+                gate.set()
+            expect(page.locator(".monitor")).to_contain_text("Оценки ML сохранены в резерве")
+            wait(lambda: len(files()) == 3)
+            state = page.request.get(base + "/api/v2/status").json()
+            q = state["queue"]
+            assert q["bytes"] == 4096 and q["ml_reserve_bytes"] == 8192
+            assert q["records"] == 3 and not state["unconfirmed_alerts"]
+            assert len(q["alerts"]) == 2 and all(e["ml_status"] == "ready" for e in q["alerts"])
+            expected = {e["episode_id"]: e["assessments"] for e in q["alerts"]}
+            rule = next(e["episode_id"] for e in q["alerts"] if e["run_id"] == "rule")
+        # SIGKILL. Recover from the same directory without a model client or new traffic.
+        original = {f: f.read_bytes() for f in files()}
+        sql("ALTER TABLE offline RENAME TO episodes")
+        with server(url, key, ML_RECOVERY_MAX_BYTES="0", **config) as base:
+            wait(lambda: not files())
+            cards, scores = history()
+            assert len(cards) == 2 and {e["run_id"]: e["revision"] for e in cards} == {"rule": 2, "only": 1}
+            assert all(e["ml_status"] == "ready" and e["assessments"] == expected[e["episode_id"]] for e in cards)
+            assert len(set(scores)) == 4 and scores == sorted(m["id"] for pair in expected.values() for m in pair.values())
+            login_response = page.request.post(base + "/api/v2/session", data=dict(username="analyst", password=analyst))
+            assert login_response.status == 204
+            review = page.request.post(base + f"/api/v2/episodes/{rule}/reviews", data={"revision": 2, "status": "confirmed"})
+            assert review.status == 202
+            wait(lambda: not files())
+            reviewed = history()
+            assert any(e["episode_id"] == rule and e["review_status"] == "confirmed" and e["revision"] == 3
+                       for e in reviewed[0])
+
+        # Commit succeeded but the files survived. Replaying all detector versions
+        # must preserve the newer human decision and every result ID.
+        for path, data in original.items():
+            path.write_bytes(data)
+        with server(url, key, **config):
+            wait(lambda: not files())
+            assert history() == reviewed
+            assert sql("SELECT count(*) FROM review_audit") == "1"
+        print("SIGKILL and replay: rule and ML-only card, four scores, one review, no new traffic")
+
+
 def check_targets(address, page):
     """Only submit precomputed summaries to the temporary local analyzer."""
     admin, analyst, key = (secrets.token_hex(24) for _ in range(3))
@@ -175,6 +298,23 @@ def check_targets(address, page):
             expect(card).to_contain_text("256 байт")
             print("Target evidence rendered, reviewed UDP card retained its ID and both assessments")
 
+            # One HTTP batch, two RPCs. The successful tail must not hide the failed first 500.
+            send(base, key, "split", 0, 1)
+            send(base, key, "split", 1, 502)
+            notice = page.get_by_text("В последней порции есть сводки без оценок ML", exact=False)
+            expect(notice).to_be_visible()
+            assert page.request.get(base + "/api/v2/status").json()["ml_status"] == "unavailable"
+            send(base, key, "partial", 0, 1)
+            send(base, key, "partial", 1, 502)
+            partial = page.get_by_text("доступна только одна модель", exact=False)
+            expect(partial).to_be_visible()
+            expect(notice).to_have_count(0)
+            assert page.request.get(base + "/api/v2/status").json()["ml_status"] == "partial"
+            send(base, key, "partial", 502, 503)
+            expect(partial).to_have_count(0)
+            assert page.request.get(base + "/api/v2/status").json()["ml_status"] == "ready"
+            print("Split batch failure and single-model warning visible, complete batch cleared the warning")
+
 
 def replay(address, detector):
     import numpy as np
@@ -235,7 +375,14 @@ def main():
     class Delayed:
         def PredictBatch(self, request, context):
             gate.wait(timeout=4)
-            return detector.PredictBatch(request, context)
+            if request.run_id == "split" and len(request.intervals) == 500:
+                context.abort(grpc.StatusCode.UNAVAILABLE, "simulated first RPC failure")
+            reply = detector.PredictBatch(request, context)
+            if request.run_id == "partial" and len(request.intervals) == 500:
+                model = reply.results[0].isolation_forest
+                model.Clear()
+                model.status = pb.MODEL_STATUS_UNAVAILABLE
+            return reply
 
     service, port = start(Delayed(), "127.0.0.1:0")
     try:
@@ -245,7 +392,9 @@ def main():
             check(f"127.0.0.1:{port}", browser.new_page(viewport={"width": 1440, "height": 940}), gate)
             gate.set()
             check_targets(f"127.0.0.1:{port}", browser.new_page(viewport={"width": 1440, "height": 940}))
+            check_crash_recovery(f"127.0.0.1:{port}", browser.new_page(), gate)
             browser.close()
+        check_idle_recovery(f"127.0.0.1:{port}")
         if args.replay:
             replay(f"127.0.0.1:{port}", detector)
     finally:

@@ -113,6 +113,7 @@ func TestRetryAfterStorageFailure(t *testing.T) {
 		return nil
 	}
 	sendBatch(t, a, b, 503)
+	reportRun(t, a, b, "failed", 0)
 	if !sendBatch(t, a, b, 202).Duplicate || a.stats.Intervals != 21 || a.stats.WriteFailures != 1 || a.stats.Alerts != 1 || len(a.unsaved) != 0 {
 		t.Fatal(a.stats)
 	}

@@ -138,6 +138,12 @@ func main() {
 		if err != nil {
 			log.Fatal("cannot open result queue: ", err)
 		}
+		if raw := os.Getenv("ML_RECOVERY_MAX_BYTES"); raw != "" {
+			q.mlLimit, err = strconv.ParseInt(raw, 10, 64)
+			if err != nil || q.mlLimit != 0 && q.mlLimit < 4096 {
+				log.Fatal("ML_RECOVERY_MAX_BYTES must be zero or at least 4096")
+			}
+		}
 		accounts := h
 		if authURL != url {
 			accounts, err = openHistory(authURL)
@@ -164,8 +170,10 @@ func main() {
 		done <- server.Shutdown(deadline)
 	}()
 	log.Printf("listening on %s", listener.Addr())
+	go a.expireIdle(ctx)
 	if a.storage != nil {
 		a.storage.start(ctx)
+		a.storage.workers.Go(func() { a.retryWrites(ctx) })
 		defer a.storage.close()
 	}
 	if addr := os.Getenv("ML_GRPC_ADDR"); addr != "" {

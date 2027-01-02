@@ -99,6 +99,7 @@ func (g *signalGroup) rule(event episode) (*episode, bool) {
 		return e, false
 	}
 	event.ID, event.Assessments = e.ID, e.Assessments
+	event.pendingML = e.pendingML
 	event.ReviewStatus = e.ReviewStatus
 	event.DetectedAt = min(event.DetectedAt, e.DetectedAt)
 	event.SignalRevision = e.SignalRevision + 1
@@ -145,7 +146,7 @@ func (row mlRow) merge(b traffic.Batch, r *nids.IntervalResult, light bool) []*e
 	}
 	var changed []*episode
 	for _, e := range targets {
-		updated := e.MLStatus == "pending"
+		updated := e.MLStatus == "pending" && e.pendingML == 0
 		if r != nil {
 			isolation := e.keep(b, row.flow, r, "isolation_forest", r.IsolationForest, r.IsolationForest.GetTriggered())
 			classified := e.keep(b, row.flow, r, "lightgbm", r.Lightgbm, light)

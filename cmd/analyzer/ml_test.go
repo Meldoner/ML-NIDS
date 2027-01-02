@@ -168,6 +168,102 @@ func TestJobSizeAndGroupBoundaries(t *testing.T) {
 	}
 }
 
+func TestSplitHTTPBatchStatus(t *testing.T) {
+	for _, tc := range []struct {
+		first, last, want string
+	}{
+		{"unavailable", "ready", "unavailable"},
+		{"ready", "unavailable", "unavailable"},
+		{"partial", "ready", "partial"},
+		{"ready", "partial", "partial"},
+		{"unavailable", "partial", "unavailable"},
+		{"ready", "ready", "ready"},
+	} {
+		t.Run(tc.first+"-"+tc.last, func(t *testing.T) {
+			a, _, _ := testML(t, 2)
+			sendBatch(t, a, example(t, 501), 202)
+			for j, status := range []string{tc.first, tc.last} {
+				job := <-a.ml.jobs
+				results := make(map[string]*nids.IntervalResult)
+				for _, row := range job.rows {
+					if status == "unavailable" {
+						continue
+					}
+					r := mlResult(row.flow.ID, false, false)
+					if status == "partial" {
+						r.IsolationForest = &nids.ModelResult{Status: nids.ModelStatus_MODEL_STATUS_UNAVAILABLE}
+					}
+					results[row.flow.ID] = r
+				}
+				a.applyML(job, results)
+				if j == 0 && a.status().MLStatus != "" {
+					t.Fatal("published an intermediate RPC status")
+				}
+			}
+			if got := a.status().MLStatus; got != tc.want {
+				t.Fatalf("batch status %q, want %q", got, tc.want)
+			}
+			if a.ml.failed.Load()+a.ml.partial.Load()+a.ml.scored.Load() != 501 {
+				t.Fatal("lost intervals")
+			}
+		})
+	}
+}
+
+func TestQueueDropsAffectBatchStatus(t *testing.T) {
+	a, _, _ := testML(t, 1)
+	sendBatch(t, a, example(t, 501), 202)
+	job := <-a.ml.jobs
+	results := make(map[string]*nids.IntervalResult)
+	for _, row := range job.rows {
+		results[row.flow.ID] = mlResult(row.flow.ID, false, false)
+	}
+	a.applyML(job, results)
+	if s := a.status(); s.MLStatus != "unavailable" || s.MLDropped != 1 || a.ml.scored.Load() != 500 || a.ml.failed.Load() != 0 {
+		t.Fatalf("dropped tail: %+v", s)
+	}
+	b := example(t, 1)
+	b.BatchID = "recovered"
+	b.Intervals[0].ID = "ok"
+	sendBatch(t, a, b, 202)
+	a.applyML(<-a.ml.jobs, map[string]*nids.IntervalResult{"ok": mlResult("ok", false, false)})
+	if a.status().MLStatus != "ready" {
+		t.Fatal("failure leaked into the next HTTP batch")
+	}
+}
+
+func TestPendingRuleSurvivesDroppedOrFailedRepeat(t *testing.T) {
+	for _, capacity := range []int{1, 2} {
+		a, b, saved := testML(t, capacity)
+		b.Intervals[0].Stats.NullFlagCount = new(uint32(1))
+		sendBatch(t, a, b, 202)
+		b.BatchID = "next"
+		b.Intervals[0] = shift(b.Intervals[0], 100_000)
+		b.Intervals[0].ID = "2"
+		sendBatch(t, a, b, 202)
+		first := <-a.ml.jobs
+		if capacity == 1 {
+			if s := a.status(); s.MLDropped != 1 || s.MLStatus != "unavailable" {
+				t.Fatalf("whole batch dropped: %+v", s)
+			}
+			a.applyML(first, map[string]*nids.IntervalResult{"1": mlResult("1", false, false)})
+			if a.status().MLStatus != "unavailable" {
+				t.Fatal("older reply hid a later drop")
+			}
+		} else {
+			a.applyML(first, nil)
+			if len(*saved) != 1 {
+				t.Fatal("second request still pending")
+			}
+			a.applyML(<-a.ml.jobs, map[string]*nids.IntervalResult{"2": mlResult("2", false, false)})
+		}
+		if len(*saved) != 2 || (*saved)[0].MLStatus != "pending" || (*saved)[1].MLStatus != "ready" ||
+			(*saved)[0].ID != (*saved)[1].ID || (*saved)[1].SignalRevision != 2 {
+			t.Fatalf("capacity %d: %+v", capacity, *saved)
+		}
+	}
+}
+
 func TestPromotionAndLateReply(t *testing.T) {
 	a, b, saved := testML(t, 2)
 	sendBatch(t, a, b, 202)

@@ -10,6 +10,8 @@ import (
 
 const FeatureVersion = 1 // flow measurements on the agent wire
 
+const MaxBatchBytes = 4 << 20 // JSON body, excluding the NDJSON line separator
+
 // Batch is the v2 HTTP payload. Only the interval statistics go to ML.
 type Batch struct {
 	SensorID  string     `json:"sensor_id"`

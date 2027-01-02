@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	nids "github.com/Meldoner/ML-NIDS/build/go/nids/v1"
@@ -68,8 +70,11 @@ func (r record) valid() bool {
 }
 
 const defaultLimit = 64 << 20
+const defaultMLReserve = 16 << 20
+const mlSuffix = ".ml.json"
 
 var errFull = errors.New("result queue limit reached")
+var errOversized = fmt.Errorf("%w: record exceeds total quota", errFull)
 
 type fileEntry struct {
 	reviewFor string
@@ -83,8 +88,11 @@ type spool struct {
 	files       []fileEntry
 	next        uint64
 	used, limit int64
+	mlLimit     int64
+	mlUsed      atomic.Int64 // admission reads this without waiting for disk I/O
 	blocked     bool
 	wake        chan struct{}
+	unsynced    *[sha256.Size]byte // last alert file published before a failed directory sync
 }
 
 // Charge at least one 4 KiB block per entry to bound small files as well.
@@ -101,7 +109,7 @@ func openSpool(path string, limit int64) (*spool, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := &spool{dir: dir, limit: limit, wake: make(chan struct{}, 1)}
+	q := &spool{dir: dir, limit: limit, mlLimit: defaultMLReserve, wake: make(chan struct{}, 1)}
 	if err = q.load(); err != nil {
 		dir.Close()
 		return nil, err
@@ -129,8 +137,12 @@ func (q *spool) load() error {
 		if !strings.HasSuffix(name, ".json") {
 			continue
 		}
-		n, err := strconv.ParseUint(strings.TrimSuffix(name, ".json"), 10, 64)
-		if err != nil || name != fmt.Sprintf("%020d.json", n) || !entry.Type().IsRegular() {
+		suffix := ".json"
+		if strings.HasSuffix(name, mlSuffix) {
+			suffix = mlSuffix
+		}
+		n, err := strconv.ParseUint(strings.TrimSuffix(name, suffix), 10, 64)
+		if err != nil || name != fmt.Sprintf("%020d%s", n, suffix) || !entry.Type().IsRegular() || n <= q.next {
 			return fmt.Errorf("invalid queue entry %s", name)
 		}
 		info, err := entry.Info()
@@ -138,8 +150,8 @@ func (q *spool) load() error {
 			return err
 		}
 		q.next = n
-		q.used += charge(info.Size())
 		file := fileEntry{name: name, bytes: charge(info.Size())}
+		q.account(file, file.bytes)
 		// Recover outstanding reviews before accepting new changes to their cards.
 		if r, err := q.read(name); err == nil && r.Decision != nil {
 			file.reviewFor = r.Decision.EpisodeID
@@ -147,6 +159,24 @@ func (q *spool) load() error {
 		q.files = append(q.files, file)
 	}
 	return nil
+}
+
+// Both budgets share one sequence, one ordered delivery worker and the same SQL.
+func (q *spool) account(file fileEntry, delta int64) {
+	if strings.HasSuffix(file.name, mlSuffix) {
+		q.mlUsed.Add(delta)
+	} else {
+		q.used += delta
+	}
+}
+
+func (r record) hasScores() bool {
+	for _, e := range r.Alerts {
+		if len(e.Assessments) != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (q *spool) enqueue(r record) error {
@@ -159,16 +189,30 @@ func (q *spool) enqueue(r record) error {
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if q.unsynced != nil && len(r.Alerts) != 0 && sha256.Sum256(data) == *q.unsynced {
+		// The file is already queued or delivered. Even a full queue can retry Sync.
+		return q.syncPublished(data, true)
+	}
 	size := charge(int64(len(data)))
+	suffix := ".json"
 	if size > q.limit-q.used {
-		if !q.blocked {
-			log.Print("result queue full; new results unconfirmed")
+		// A completed ML job cannot be requested again after a crash.
+		// Only snapshots with scores may consume the extra disk budget.
+		if size <= q.mlLimit-q.mlUsed.Load() && r.hasScores() {
+			suffix = mlSuffix
+		} else {
+			if size > q.limit && len(r.Alerts) > 1 {
+				return errOversized
+			}
+			if !q.blocked {
+				log.Print("result queue full; new results unconfirmed")
+			}
+			q.blocked = true
+			return errFull
 		}
-		q.blocked = true
-		return errFull
 	}
 	q.next++
-	name := fmt.Sprintf("%020d.json", q.next)
+	name := fmt.Sprintf("%020d%s", q.next, suffix)
 	if err := q.publish(name, data); err != nil {
 		q.blocked = true
 		return err
@@ -178,21 +222,32 @@ func (q *spool) enqueue(r record) error {
 		file.reviewFor = r.Decision.EpisodeID
 	}
 	q.files = append(q.files, file)
-	q.used += size
-	if q.used >= q.limit-q.limit/5 && q.used-size < q.limit-q.limit/5 {
+	q.account(file, size)
+	if suffix == mlSuffix {
+		if q.mlUsed.Load() == size {
+			log.Print("using ML recovery reserve; pausing new traffic")
+		}
+	} else if q.used >= q.limit-q.limit/5 && q.used-size < q.limit-q.limit/5 {
 		log.Print("result queue at 80% capacity")
 	}
-	q.blocked = false
 	select {
 	case q.wake <- struct{}{}:
 	default:
 	}
-	// If directory sync fails, leave the published item for idempotent retry.
-	if err := q.dir.Sync(); err != nil {
-		q.blocked = true
-		return err
+	return q.syncPublished(data, len(r.Alerts) != 0)
+}
+
+func (q *spool) syncPublished(data []byte, alerts bool) error {
+	err := q.dir.Sync()
+	q.blocked = err != nil
+	if alerts {
+		q.unsynced = nil
+		if err != nil {
+			sum := sha256.Sum256(data)
+			q.unsynced = &sum
+		}
 	}
-	return nil
+	return err
 }
 
 func (q *spool) publish(name string, data []byte) error {
@@ -247,7 +302,7 @@ func (q *spool) drainOne(apply func(record) error) (bool, error) {
 		return false, err
 	}
 	q.files = q.files[1:]
-	q.used -= file.bytes
+	q.account(file, -file.bytes)
 	return true, q.dir.Sync()
 }
 
@@ -255,6 +310,8 @@ type queueStatus struct {
 	Records int       `json:"records"`
 	Bytes   int64     `json:"bytes"`
 	Limit   int64     `json:"limit"`
+	MLBytes int64     `json:"ml_reserve_bytes"`
+	MLLimit int64     `json:"ml_reserve_limit"`
 	Warning bool      `json:"warning"`
 	Blocked bool      `json:"blocked"`
 	Alerts  []episode `json:"alerts"`
@@ -266,7 +323,8 @@ func (q *spool) snapshot(preview bool) queueStatus {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	s := queueStatus{Records: len(q.files), Bytes: q.used, Limit: q.limit, Blocked: q.blocked,
-		Warning: q.used >= q.limit-q.limit/5, Alerts: []episode{}}
+		MLBytes: q.mlUsed.Load(), MLLimit: q.mlLimit,
+		Warning: q.used >= q.limit-q.limit/5 || q.mlUsed.Load() != 0, Alerts: []episode{}}
 	// Other files on the same volume can exhaust free space before our quota.
 	if q.lowDiskSpace() {
 		s.Warning = true

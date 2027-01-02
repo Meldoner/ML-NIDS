@@ -24,7 +24,15 @@ import (
 
 const maxMLBatch = 500
 
+// All RPCs from one accepted HTTP batch share this outcome under analyzer.mu.
+type mlBatch struct {
+	sequence  int64
+	remaining int
+	status    string
+}
+
 type mlJob struct {
+	batch    *mlBatch
 	request  *nids.PredictBatchRequest
 	rows     []mlRow
 	deadline time.Time
@@ -44,6 +52,7 @@ type mlClient struct {
 	dropped, failed, partial, scored atomic.Int64
 	isolation, light, confirmed      atomic.Int64
 	lastStatus                       string // guarded by analyzer.mu
+	lastSequence                     int64
 }
 
 func mlCredentials(addr, dir string) (credentials.TransportCredentials, error) {
@@ -104,19 +113,32 @@ func (a *analyzer) startML(addr string) (func(), error) {
 
 // The only producer holds a.mu. Reserve capacity before marking a rule pending.
 // Splitting a large HTTP batch must not change its interval IDs or ordering.
-func (m *mlClient) prepare(jobs *[]mlJob, b traffic.Batch, state *run, row mlRow, received time.Time) bool {
+func (m *mlClient) prepare(jobs *[]mlJob, b traffic.Batch, received time.Time) *mlJob {
 	if len(*jobs) == 0 || len((*jobs)[len(*jobs)-1].rows) == maxMLBatch {
 		if len(*jobs) >= cap(m.jobs)-len(m.jobs) {
 			m.dropped.Add(1)
-			return false
+			return nil
 		}
 		req := &nids.PredictBatchRequest{SensorId: b.SensorID, RunId: b.RunID, BatchId: b.BatchID, FeatureVersion: modelFeatureVersion}
 		*jobs = append(*jobs, mlJob{request: req, deadline: received.Add(m.timeout)})
 	}
-	job := &(*jobs)[len(*jobs)-1]
-	state.appendInput(job.request, row.flow, row.stats)
-	job.rows = append(job.rows, row)
-	return true
+	return &(*jobs)[len(*jobs)-1]
+}
+
+func (m *mlClient) submit(jobs []mlJob, sequence int64, dropped bool) {
+	batch := &mlBatch{sequence: sequence, remaining: len(jobs), status: "ready"}
+	if dropped {
+		batch.status = "unavailable"
+	}
+	if len(jobs) == 0 {
+		// All eligible rows were dropped. No RPC will complete this batch.
+		m.lastSequence, m.lastStatus = sequence, batch.status
+		return
+	}
+	for _, job := range jobs {
+		job.batch = batch
+		m.jobs <- job
+	}
 }
 
 func validModel(m *nids.ModelResult, classifier bool) bool {
@@ -187,17 +209,20 @@ func (a *analyzer) applyML(job mlJob, results map[string]*nids.IntervalResult) {
 	defer a.mu.Unlock()
 	req := job.request
 	b := traffic.Batch{SensorID: req.SensorId, RunID: req.RunId, BatchID: req.BatchId}
-	status := "ready"
+	batch := job.batch
+	if batch.remaining == 0 {
+		return
+	}
 	for _, row := range job.rows {
 		r := results[row.flow.ID]
 		switch {
 		case r == nil || r.IsolationForest.Score == nil && r.Lightgbm.Score == nil:
 			a.ml.failed.Add(1)
-			status = "unavailable"
+			batch.status = "unavailable"
 		case r.IsolationForest.Score == nil || r.Lightgbm.Score == nil:
 			a.ml.partial.Add(1)
-			if status == "ready" {
-				status = "partial"
+			if batch.status == "ready" {
+				batch.status = "partial"
 			}
 		default:
 			a.ml.scored.Add(1)
@@ -215,11 +240,18 @@ func (a *analyzer) applyML(job mlJob, results map[string]*nids.IntervalResult) {
 				a.ml.isolation.Add(1)
 			}
 		}
+		for _, e := range row.rules {
+			e.pendingML--
+		}
 		for _, event := range row.merge(b, r, light) {
 			a.publish(event)
 		}
 	}
-	a.ml.lastStatus = status
+	batch.remaining--
+	// A newer batch can already have completed by being dropped in full.
+	if batch.remaining == 0 && batch.sequence > a.ml.lastSequence {
+		a.ml.lastSequence, a.ml.lastStatus = batch.sequence, batch.status
+	}
 	if err := a.flush(); err != nil {
 		log.Print("ML updates awaiting disk space")
 	}

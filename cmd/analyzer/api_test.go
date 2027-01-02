@@ -184,3 +184,21 @@ func TestCapacityRecovery(t *testing.T) {
 		t.Fatal(a.stats)
 	}
 }
+
+func TestTrafficBodyLimit(t *testing.T) {
+	a := newAnalyzer("local", io.Discard)
+	data, err := json.Marshal(example(t, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, bytes.Repeat([]byte(" "), (4<<20)-len(data))...)
+	if got := post(a, data, "local").Code; got != 202 {
+		t.Fatalf("4 MiB: %d", got)
+	}
+	if got := post(a, append(data, ' '), "local").Code; got != 413 {
+		t.Fatalf("4 MiB + 1 byte: %d", got)
+	}
+	if a.stats.Intervals != 1 || a.stats.Duplicates != 0 {
+		t.Fatal("oversize body reached ingestion")
+	}
+}

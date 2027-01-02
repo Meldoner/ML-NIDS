@@ -19,6 +19,7 @@ from scripts.benchmark_rules import BASE
 
 CLOCK = "aa777261e91ee251e04c710c0400d1308927d868"
 BUILD = acceptance.BUILD
+DISK_RESERVE = 8_000_000_000
 
 
 def controls():
@@ -142,6 +143,15 @@ def paired(python, go):
                 events=events, modes=modes)
 
 
+def check_space(cache, missing):
+    # Allow room for all raw IP wrappers, one archive and the largest signal export.
+    reserve = 0 if cache.is_relative_to("/dev/shm") else DISK_RESERVE
+    if (shutil.disk_usage(cache).free < reserve + missing + 2**30
+            or shutil.disk_usage(BUILD).free < DISK_RESERVE + 2**20):
+        raise OSError("insufficient free space for replay and disk reserve")
+    return reserve
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=cross_network.CACHE)
@@ -150,13 +160,9 @@ def main():
     args = parser.parse_args()
     with TemporaryDirectory() as tmp:
         cache = Path(tmp)
-        # Allow room for all raw IP wrappers, one archive and the largest signal export.
         rows = controls()
         missing = sum(row["bytes"] for name, _, row in rows if not (args.cache / name).exists())
-        reserve = 0 if cache.is_relative_to("/dev/shm") else 10_000_000_000
-        if (shutil.disk_usage(cache).free < reserve + missing + 2**30
-                or shutil.disk_usage(BUILD).free < 10_000_000_000 + 2**20):
-            raise OSError("insufficient free space for replay and disk reserve")
+        reserve = check_space(cache, missing)
         for name, _, row in rows:
             path = args.cache / name
             if path.exists():

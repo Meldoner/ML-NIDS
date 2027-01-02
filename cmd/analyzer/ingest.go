@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"io"
@@ -21,6 +22,10 @@ type batchKey struct {
 type receipt struct {
 	digest [32]byte
 	at     time.Time
+}
+type runEnd struct {
+	watermark int64
+	updated   time.Time
 }
 type run struct {
 	groups map[direction]*signalGroup
@@ -54,8 +59,10 @@ type analyzer struct {
 	storage      *storage
 	sensors      map[string]sensorState
 	unsaved      []episode
+	retry        chan struct{}
 	mu           sync.Mutex
 	runs         map[runKey]*run
+	ended        map[runKey]runEnd
 	seen         map[batchKey]receipt
 	sweep        time.Time
 	stats        counters
@@ -69,8 +76,33 @@ const retention = 10 * time.Minute
 func newAnalyzer(key string, w io.Writer) *analyzer {
 	return &analyzer{
 		key: key, output: json.NewEncoder(w), sensors: make(map[string]sensorState),
-		runs: make(map[runKey]*run), seen: make(map[batchKey]receipt),
-		slots: make(chan struct{}, 8),
+		runs: make(map[runKey]*run), ended: make(map[runKey]runEnd), seen: make(map[batchKey]receipt),
+		slots: make(chan struct{}, 8), retry: make(chan struct{}, 1),
+	}
+}
+
+// Keep ordering and retry protection without retaining windows or signal groups.
+// Pending ML jobs hold their own references to the groups they still need.
+func (a *analyzer) endRun(key runKey) {
+	if state := a.runs[key]; state != nil {
+		a.ended[key] = runEnd{state.watermark, state.updated}
+		delete(a.runs, key)
+	}
+}
+
+// A final heartbeat is best effort. Expire idle state even if traffic stops entirely.
+func (a *analyzer) expireIdle(ctx context.Context) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			a.mu.Lock()
+			a.cleanup(now)
+			a.mu.Unlock()
+		}
 	}
 }
 
@@ -90,6 +122,11 @@ func (a *analyzer) cleanup(now time.Time) {
 			delete(a.runs, k)
 		}
 	}
+	for k, v := range a.ended {
+		if v.updated.Before(cutoff) {
+			delete(a.ended, k)
+		}
+	}
 }
 
 func (a *analyzer) publish(event *episode) {
@@ -101,6 +138,27 @@ func (a *analyzer) publish(event *episode) {
 		if err := a.output.Encode(snapshot); err != nil {
 			a.stats.WriteFailures++
 		}
+	}
+}
+
+// One worker handles all failed writes. Sleep only after a failure, outside mu.
+func (a *analyzer) retryWrites(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.retry:
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+		a.mu.Lock()
+		// Ingestion or another ML response may already have saved the snapshots.
+		// A failed flush schedules the next attempt.
+		_ = a.flush()
+		a.mu.Unlock()
 	}
 }
 
@@ -124,9 +182,27 @@ func (a *analyzer) flush() error {
 		}
 		a.unsaved = unique
 	}
-	if err := a.save(a.unsaved); err != nil {
-		a.stats.WriteFailures++
-		return err
+	// Several admitted ML jobs can together exceed even the empty spool.
+	// Split only in that case, and never retry an already saved prefix.
+	for n := len(a.unsaved); n > 0; {
+		err := a.save(a.unsaved[:n])
+		if err == errOversized && n > 1 {
+			n /= 2
+			continue
+		}
+		if err != nil {
+			a.stats.WriteFailures++
+			select {
+			case a.retry <- struct{}{}:
+			default:
+			}
+			return err
+		}
+		if n < len(a.unsaved) {
+			clear(a.unsaved[:n])
+		}
+		a.unsaved = a.unsaved[n:]
+		n = len(a.unsaved)
 	}
 	a.unsaved = nil
 	return nil
@@ -161,15 +237,20 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 		a.stats.Duplicates++
 		return traffic.Receipt{BatchID: b.BatchID, ReceivedAt: prior.at.UnixMicro(), Duplicate: true}, http.StatusAccepted
 	}
-	state := a.runs[key.runKey]
-	if state == nil {
+	// Reserve space for jobs already in flight. Still return existing receipts.
+	if a.storage != nil && a.storage.queue.mlUsed.Load() != 0 {
+		return traffic.Receipt{}, http.StatusServiceUnavailable
+	}
+	state, activeRun := a.runs[key.runKey]
+	if !activeRun {
 		state = &run{}
+		state.watermark = a.ended[key.runKey].watermark
 	}
 	first := b.Intervals[0].FirstSeen
 	if first < state.watermark {
 		return traffic.Receipt{}, http.StatusUnprocessableEntity
 	}
-	if len(a.seen) >= 65536 || (a.runs[key.runKey] == nil && len(a.runs) >= 32) {
+	if len(a.seen) >= 65536 || (!activeRun && len(a.runs) >= 32) {
 		return traffic.Receipt{}, http.StatusServiceUnavailable
 	}
 	// Reject overload before applying any part of the batch.
@@ -186,9 +267,13 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 	if active > maxObservations {
 		return traffic.Receipt{}, http.StatusServiceUnavailable
 	}
-	a.runs[key.runKey] = state
+	if !activeRun {
+		delete(a.ended, key.runKey)
+		a.runs[key.runKey] = state
+	}
 	state.updated = received
 	var jobs []mlJob
+	var dropped bool
 	var req *nids.PredictBatchRequest
 	if a.onInputs != nil {
 		req = &nids.PredictBatchRequest{SensorId: b.SensorID, RunId: b.RunID, BatchId: b.BatchID, FeatureVersion: modelFeatureVersion}
@@ -203,9 +288,14 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 			state.appendInput(req, i, ctx)
 		}
 		var row mlRow
+		var job *mlJob
 		ready := !i.Partial && i.Start >= state.readyAt
 		eligible := a.ml != nil && ready
 		if eligible {
+			job = a.ml.prepare(&jobs, b, received)
+			if job == nil {
+				dropped = true
+			}
 			row = mlRow{flow: i, stats: ctx, group: state.group(i, false), scan: state.group(i, true),
 				priorSYNsAnswered: state.priorSYNsAnswered(i, ctx)}
 		} else if a.answeredIDs != nil && ready && state.priorSYNsAnswered(i, ctx) {
@@ -222,22 +312,24 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 				continue
 			}
 			e, fresh := row.target(event.Rule).rule(event)
-			row.rules = append(row.rules, e)
-			if fresh {
-				if len(e.Assessments) == 0 {
-					e.MLStatus = "pending"
+			if job != nil {
+				row.rules = append(row.rules, e)
+				e.pendingML++
+			}
+			if len(e.Assessments) == 0 && e.pendingML > 0 && e.MLStatus != "pending" {
+				e.MLStatus = "pending"
+				if !fresh {
+					e.SignalRevision++
 				}
+				fresh = true
+			}
+			if fresh {
 				a.publish(e)
 			}
 		}
-		if eligible && !a.ml.prepare(&jobs, b, state, row, received) {
-			for _, e := range row.rules {
-				if e.MLStatus == "pending" {
-					e.MLStatus = "unavailable"
-					e.SignalRevision++
-					a.publish(e)
-				}
-			}
+		if job != nil {
+			state.appendInput(job.request, i, ctx)
+			job.rows = append(job.rows, row)
 		}
 	}
 	a.seen[key] = receipt{digest, received}
@@ -252,8 +344,8 @@ func (a *analyzer) accept(b traffic.Batch, received time.Time) (traffic.Receipt,
 		a.storage.submitFlow(b, received)
 	}
 	err = a.flush()
-	for _, job := range jobs {
-		a.ml.jobs <- job
+	if len(jobs) > 0 || dropped {
+		a.ml.submit(jobs, a.stats.Batches, dropped)
 	}
 	if err != nil {
 		return traffic.Receipt{}, http.StatusServiceUnavailable

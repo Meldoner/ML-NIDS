@@ -47,6 +47,8 @@ func (a *analyzer) metrics(w http.ResponseWriter) {
 	if s := a.storage; s != nil {
 		write("spool_bytes", "gauge", "Allocated result queue bytes.", m.Queue.Bytes)
 		write("spool_limit_bytes", "gauge", "Result queue quota.", m.Queue.Limit)
+		write("ml_reserve_bytes", "gauge", "Disk space used by queued ML results beyond the primary quota.", m.Queue.MLBytes)
+		write("ml_reserve_limit_bytes", "gauge", "Additional disk quota for ML results.", m.Queue.MLLimit)
 		write("spool_records", "gauge", "Result files awaiting delivery.", m.Queue.Records)
 		write("spool_warning", "gauge", "Low disk space or at least 80 percent quota used.", bit(m.Queue.Warning))
 		write("spool_blocked", "gauge", "Most recent result enqueue failed.", bit(m.Queue.Blocked))

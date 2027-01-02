@@ -69,7 +69,7 @@ func (a *analyzer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reject(http.StatusServiceUnavailable)
 		return
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, traffic.MaxBatchBytes))
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {

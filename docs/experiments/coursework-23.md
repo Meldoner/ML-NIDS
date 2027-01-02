@@ -54,6 +54,8 @@
 1. В рабочей копии с полной историей Git выполните `make check`. Для Python 3.13.1 нужны [зависимости](../../tools/requirements.lock) с Scapy 2.7.0 и [библиотеки моделей](../../tools/model-requirements.txt). Положите [веса пилотной версии](../pilot.md) в `build/models-early.zip`. SHA-256 архива `6e9dec0419f4b299fd8f0c44fd1f7a6c39a67d86f8e1b0db1a8466311cc5e276`.
 2. На Linux с достаточным объёмом свободной памяти выполните команды ниже. Сценарий использует файлы из `data/external/transfer/`, недостающие записи загружает во временный каталог. При наличии всех записей можно указать `--cache <каталог>` и убрать `--fetch`. Число процессов Python задаёт `--jobs`.
 
+Перед запуском сценарий проверяет, что на диске для `build/` кроме 1 МиБ под отчёты остаётся резерв 8 ГБ (8 000 000 000 байт). Во временном каталоге нужно место для недостающих записей и ещё 1 ГиБ. Если каталог находится вне `/dev/shm`, для него также проверяется резерв 8 ГБ.
+
 ```bash
 export PYTHONPATH=build/python OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 GOMAXPROCS=2
 TMPDIR=/dev/shm python -m scripts.compare_coursework --fetch --jobs 9

@@ -1,9 +1,24 @@
 from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from ml.training import acceptance
 from scripts import compare_coursework as run
+
+
+@pytest.mark.parametrize("cache,reserve", [(Path("/tmp/replay"), 8_000_000_000), (Path("/dev/shm/replay"), 0)])
+def test_disk_reserve_for_replay_and_reports(monkeypatch, cache, reserve):
+    missing = 12345
+    free = {cache: reserve + missing + 2**30, run.BUILD: 8_000_000_000 + 2**20}
+    monkeypatch.setattr(run.shutil, "disk_usage", lambda path: SimpleNamespace(free=free[path]))
+    assert run.check_space(cache, missing) == reserve
+    for path in free:
+        free[path] -= 1
+        with pytest.raises(OSError, match="disk reserve"):
+            run.check_space(cache, missing)
+        free[path] += 1
 
 
 def test_mvp_flow_keeps_endpoints_and_syn_count_for_label_filter():

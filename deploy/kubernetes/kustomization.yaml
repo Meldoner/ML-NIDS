@@ -11,6 +11,7 @@ configMapGenerator:
     literals:
       - SPOOL_DIR=/queue/results
       - SPOOL_MAX_BYTES=67108864
+      - ML_RECOVERY_MAX_BYTES=16777216
       - ML_GRPC_ADDR=ml:50051
       - ML_TIMEOUT_MS=1500
       - ML_TLS_DIR=/client

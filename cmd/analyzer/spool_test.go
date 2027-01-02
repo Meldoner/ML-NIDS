@@ -119,6 +119,63 @@ func TestFullDisk(t *testing.T) {
 	}
 }
 
+func TestRetryAfterDirectorySyncFailure(t *testing.T) {
+	dir := t.TempDir()
+	q := testSpool(t, dir, 4096)
+	a := newAnalyzer("local", io.Discard)
+	a.save = (&storage{queue: q}).save
+	// File publication by path still works, but Sync on the directory fails.
+	if err := q.dir.Close(); err != nil {
+		t.Fatal(err)
+	}
+	b := example(t, 21)
+	sendBatch(t, a, b, 503)
+	sendBatch(t, a, b, 503)
+	var err error
+	q.dir, err = os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.lockDirectory(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.flush(); err != nil {
+		t.Fatal(err)
+	}
+	if !sendBatch(t, a, b, 202).Duplicate || q.status().Records != 1 || q.next != 1 || q.status().Blocked {
+		t.Fatal("retried file publication instead of directory sync")
+	}
+}
+
+func TestRetryBacklogExceedsSpoolQuota(t *testing.T) {
+	q := testSpool(t, t.TempDir(), 4096)
+	a := newAnalyzer("local", io.Discard)
+	a.save = (&storage{queue: q}).save
+	for _, id := range []string{"first", "second"} {
+		a.publish(&episode{ID: id, DetectedAt: 1, IntervalIDs: []string{"1"}, Rule: strings.Repeat("x", 2200)})
+	}
+	if err := a.flush(); !errors.Is(err, errFull) || len(a.unsaved) != 1 || a.unsaved[0].ID != "second" {
+		t.Fatal("expected only the second snapshot to be waiting", err)
+	}
+	for _, id := range []string{"first", "second"} {
+		ok, err := q.drainOne(func(r record) error {
+			if len(r.Alerts) != 1 || r.Alerts[0].ID != id {
+				t.Fatal("lost or duplicated an alert")
+			}
+			return nil
+		})
+		if !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if err := a.flush(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if q.status().Records != 0 || q.next != 2 {
+		t.Fatal("saved an extra copy")
+	}
+}
+
 func TestQueuePressureDoesNotAcknowledgeAlert(t *testing.T) {
 	q := testSpool(t, t.TempDir(), 4096)
 	if err := q.enqueue(review("keep")); err != nil {

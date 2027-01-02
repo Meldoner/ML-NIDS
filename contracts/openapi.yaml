@@ -425,7 +425,13 @@ components:
       type: object
       required: [queue, sensors, history_failed, flow_failed, cleanup_failed, flow_unconfirmed, unconfirmed_alerts, rejected_batches]
       properties:
-        ml_status: { enum: [ready, partial, unavailable], description: Worst availability in the last processed ML batch }
+        ml_status:
+          enum: [ready, partial, unavailable]
+          description: >-
+            Worst availability across eligible intervals in the most recently accepted
+            HTTP batch whose ML processing has finished, including all RPCs and queue drops.
+            Omitted until such a batch completes. A dropped or unscored interval means
+            unavailable. Otherwise any single-model interval means partial.
         ml_dropped_intervals: { $ref: '#/components/schemas/Counter' }
         history_failed: { type: boolean }
         flow_failed: { type: boolean }
@@ -441,9 +447,11 @@ components:
           type: object
           required: [records, bytes, limit, warning, blocked, alerts]
           properties:
-            records: { $ref: '#/components/schemas/Counter' }
-            bytes: { $ref: '#/components/schemas/Counter' }
-            limit: { type: integer, minimum: 4096 }
+            records: { $ref: '#/components/schemas/Counter', description: Files in the primary queue and ML reserve }
+            bytes: { $ref: '#/components/schemas/Counter', description: Bytes charged to the primary queue }
+            limit: { type: integer, minimum: 4096, description: Primary queue capacity in bytes }
+            ml_reserve_bytes: { $ref: '#/components/schemas/Counter', description: Additional bytes occupied by ML results }
+            ml_reserve_limit: { $ref: '#/components/schemas/Counter', description: ML recovery capacity in bytes (zero disables new writes) }
             warning: { type: boolean }
             blocked: { type: boolean }
             alerts:
@@ -640,7 +648,9 @@ components:
             lightgbm: { $ref: '#/components/schemas/Assessment' }
         port_count: { $ref: '#/components/schemas/Count' }
         review_status: { enum: [unreviewed, confirmed, false_positive] }
-        ml_status: { enum: [unavailable_legacy, incomplete, pending, partial, ready, unavailable] }
+        ml_status:
+          enum: [unavailable_legacy, incomplete, pending, partial, ready, unavailable]
+          description: Availability of assessments on this episode across contributing intervals.
         signal_revision: { type: integer, minimum: 1 }
         interval_ids:
           type: array

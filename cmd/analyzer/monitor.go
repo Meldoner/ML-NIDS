@@ -29,6 +29,9 @@ func (s sensorState) at(now time.Time) sensorState {
 }
 
 func (a *analyzer) note(h traffic.Heartbeat, now time.Time, trafficArrived bool) {
+	if h.QueueDepth == 0 && (h.State == "finished" || h.State == "stopped" || h.State == "failed") {
+		a.endRun(runKey{h.SensorID, h.RunID})
+	}
 	prev, known := a.sensors[h.SensorID]
 	if !known && len(a.sensors) >= 32 {
 		var oldest string

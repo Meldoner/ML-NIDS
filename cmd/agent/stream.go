@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -65,17 +66,59 @@ func newStream(c config, w io.Writer) *stream {
 	}
 }
 
+// Measure only large batches. The envelope (two escaped 128-character IDs)
+// and each agent-generated row (IPv4, decimal ID and fixed numeric fields)
+// each fit in 2 KiB, including delimiters.
+const smallBatchRows = traffic.MaxBatchBytes/2048 - 1
+
+func batchPrefix(b traffic.Batch, limit int) (int, error) {
+	rows := b.Intervals
+	b.Intervals = rows[:0]
+	header, err := json.Marshal(b)
+	if err != nil {
+		return 0, err
+	}
+	// Each Encode adds a newline, the same size as a comma except after the last row.
+	left := limit - len(header) + 1
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	for j := range rows {
+		buf.Reset()
+		if err := enc.Encode(&rows[j]); err != nil {
+			return 0, err
+		}
+		left -= buf.Len()
+		if left < 0 {
+			if j == 0 {
+				return 0, fmt.Errorf("interval %s exceeds batch size limit", rows[j].ID)
+			}
+			return j, nil
+		}
+	}
+	return len(rows), nil
+}
+
 func (s *stream) send() error {
-	if len(s.batch.Intervals) == 0 {
-		return nil
+	rows := s.batch.Intervals
+	for len(s.batch.Intervals) > 0 {
+		s.batch.BatchID = strconv.FormatInt(s.report.Batches+1, 10)
+		remaining := s.batch.Intervals
+		if len(remaining) > smallBatchRows {
+			n, err := batchPrefix(s.batch, traffic.MaxBatchBytes)
+			if err != nil {
+				return err
+			}
+			s.batch.Intervals = remaining[:n]
+		}
+		if err := s.write(&s.batch); err != nil {
+			s.batch.Intervals = remaining // count only the unconfirmed tail
+			return fmt.Errorf("write batch: %w", err)
+		}
+		s.report.Batches++
+		s.batch.Intervals = remaining[len(s.batch.Intervals):]
 	}
-	s.batch.BatchID = strconv.FormatInt(s.report.Batches+1, 10)
-	if err := s.write(&s.batch); err != nil {
-		return fmt.Errorf("write batch: %w", err)
-	}
-	s.report.Batches++
-	clear(s.batch.Intervals)
-	s.batch.Intervals = s.batch.Intervals[:0]
+	clear(rows)
+	s.batch.Intervals = rows[:0]
 	s.due = 0
 	return nil
 }

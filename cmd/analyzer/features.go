@@ -104,7 +104,7 @@ func exportBatches(in io.Reader, out io.Writer, training, includeRules, includeC
 	var result *nids.PredictBatchRequest
 	a.onInputs = func(r *nids.PredictBatchRequest) { result = r }
 	scanner := bufio.NewScanner(in)
-	scanner.Buffer(nil, 4<<20+1)
+	scanner.Buffer(nil, traffic.MaxBatchBytes+1)
 	format := protojson.MarshalOptions{UseProtoNames: true}
 	for line := 1; scanner.Scan(); line++ {
 		var b traffic.Batch

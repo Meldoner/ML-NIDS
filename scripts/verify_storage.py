@@ -158,9 +158,11 @@ def main():
             report["audit_after_failed_update"] = 0
             history("ALTER TABLE episodes DROP CONSTRAINT test_rollback")
             wait(lambda: history("SELECT count(*) FROM review_audit") == "1")
-            wait(lambda: not status()["queue"]["records"])
-            assert send("blocked")["duplicate"]
+            # The blocked alert must be delivered before the agent retries its HTTP request.
             wait(lambda: history("SELECT count(*) FROM episodes") == "4")
+            wait(lambda: not status()["queue"]["records"])
+            assert status()["unconfirmed_alerts"] == 0
+            assert send("blocked")["duplicate"]
             expect(page.get_by_role("status")).to_have_text("Подключено", timeout=10000)
             expect(page.locator(".row")).to_have_count(4)
             expect(page.get_by_text("На диске", exact=False)).to_have_count(0)

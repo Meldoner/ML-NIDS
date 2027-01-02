@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -223,6 +225,108 @@ func TestBatchingDoesNotChangeStatistics(t *testing.T) {
 			got[1].FirstSeen != 100000 || !got[3].Partial {
 			t.Fatal(got)
 		}
+	}
+}
+
+func TestLargeWindowSplitByEncodedSize(t *testing.T) {
+	cfg := testConfig()
+	cfg.batchSize, cfg.batchSeconds = maxWindowPackets, 60
+	cfg.sensor, cfg.run = strings.Repeat("<", 128), strings.Repeat("&", 128)
+	var out bytes.Buffer
+	s := newStream(cfg, &out)
+	// Each source port creates a distinct flow in the same capture window.
+	data := capture(t, 0)[40:]
+	const count = 18000
+	for j := range count {
+		data[34], data[35] = byte(j>>8), byte(j)
+		if err := s.frame(data, gopacket.CaptureInfo{Timestamp: time.UnixMicro(0), Length: len(data)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.finish(); err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(bytes.TrimSuffix(out.Bytes(), []byte("\n")), []byte("\n"))
+	if len(lines) < 2 || int64(len(lines)) != s.report.Batches {
+		t.Fatalf("batches %d, report %+v", len(lines), s.report)
+	}
+	seen := 0
+	for j, line := range lines {
+		if len(line) > 4<<20 {
+			t.Fatalf("batch %d has %d bytes", j, len(line))
+		}
+		var b traffic.Batch
+		if err := json.Unmarshal(line, &b); err != nil {
+			t.Fatal(err)
+		}
+		if b.BatchID != strconv.Itoa(j+1) || b.SensorID != cfg.sensor || b.RunID != cfg.run || b.Validate() != nil {
+			t.Fatalf("batch %d: invalid envelope or intervals", j)
+		}
+		for _, row := range b.Intervals {
+			if int(*row.SrcPort) != seen || row.ID != strconv.Itoa(seen+1) || !row.Partial {
+				t.Fatalf("interval %d changed or reordered", seen)
+			}
+			seen++
+		}
+	}
+	if seen != count || s.report.Intervals != count || s.report.Partial != count {
+		t.Fatalf("seen %d, report %+v", seen, s.report)
+	}
+}
+
+func TestBatchPrefixCountsEnvelopeAndCommas(t *testing.T) {
+	b := traffic.Batch{SensorID: "<sensor>", RunID: "ю&", BatchID: "9", Version: traffic.FeatureVersion,
+		Intervals: []traffic.Interval{{ID: "1"}, {ID: "2"}}}
+	data, err := json.Marshal(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		id          string
+		limit, want int
+	}{
+		{"9", len(data), 2},
+		{"9", len(data) - 1, 1},
+		{"10", len(data), 1},
+	} {
+		b.BatchID = tc.id
+		if got, err := batchPrefix(b, tc.limit); err != nil || got != tc.want {
+			t.Fatalf("batch %s, limit %d: %d, %v", tc.id, tc.limit, got, err)
+		}
+	}
+	if _, err := batchPrefix(b, 1); err == nil {
+		t.Fatal("cannot make progress when one row exceeds the limit")
+	}
+}
+
+func TestSplitWriteFailureKeepsOnlyUnconfirmedTail(t *testing.T) {
+	s := newStream(testConfig(), io.Discard)
+	const count = maxWindowPackets
+	s.batch.Intervals = make([]traffic.Interval, count)
+	for j := range s.batch.Intervals {
+		s.batch.Intervals[j].ID = strconv.Itoa(j + 1)
+	}
+	var sent, failed int
+	s.write = func(b *traffic.Batch) error {
+		switch b.BatchID {
+		case "1":
+			sent = len(b.Intervals)
+			return nil
+		case "2":
+			failed = len(b.Intervals)
+			return io.ErrClosedPipe
+		default:
+			t.Fatalf("unexpected batch %s", b.BatchID)
+			return nil
+		}
+	}
+	if err := s.send(); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatal(err)
+	}
+	tail := s.batch.Intervals
+	if sent == 0 || failed == 0 || sent+failed >= count || s.report.Batches != 1 ||
+		len(tail) != count-sent || tail[0].ID != strconv.Itoa(sent+1) || tail[len(tail)-1].ID != strconv.Itoa(count) {
+		t.Fatalf("sent %d, failed %d, unconfirmed %d", sent, failed, len(tail))
 	}
 }
 
