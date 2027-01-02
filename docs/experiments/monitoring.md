@@ -10,12 +10,7 @@
 
 ## Как повторить проверку
 
-Стенд использовал Linux x86-64, Docker с BuildKit и Compose, systemd-analyze, Python 3.12 и Google Chrome. Сборка использует Go 1.26.12. Фактические версии PostgreSQL, Chrome, Prometheus и Grafana записаны в [JSON](./monitoring.json). Из корня репозитория в виртуальном окружении Python выполните команды ниже.
-
-```bash
-python -m pip install -r tools/dashboard-requirements.txt
-make check-monitoring
-```
+Стенд использовал Linux x86-64, Docker с BuildKit и Compose, systemd-analyze, Python 3.12 и Google Chrome. Сборка использует Go 1.26.12. Фактические версии PostgreSQL, Chrome, Prometheus и Grafana записаны в [JSON](./monitoring.json). В [окружении для проверки панели](./README.md#панель-без-моделей) выполните `make check-monitoring`.
 
 Команда собирает приложения, проверяет конфигурацию службы и создаёт временные БД, Prometheus и Grafana на свободных локальных портах. Используются одноразовые пароли и отдельный проект Compose. Сценарий удаляет свои контейнеры и тома при выходе. Снимок остаётся в `build/monitoring.png`. Для повторного прогона без сборки с сохранением отчёта выполните `python -m scripts.verify_monitoring > build/monitoring.json`.
 

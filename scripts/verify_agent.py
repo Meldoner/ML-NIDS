@@ -6,8 +6,6 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 
-from scapy.all import IP, TCP, UDP, ICMP, Padding, PcapReader
-
 from scripts import captures
 
 
@@ -16,6 +14,8 @@ WINDOW_US = 100_000
 
 
 def reference(path: Path):
+    from scapy.all import IP, TCP, UDP, ICMP, Padding, PcapReader
+
     # Independent byte counts from the on-wire lengths, before Scapy
     # re-serializes application data. Only the small development slices fit here.
     expected = defaultdict(list)
@@ -106,12 +106,23 @@ def check(row, path, original):
     return {**summary, **details, "speeds": speeds, "ndjson_sha256": hashlib.sha256(output).hexdigest()}
 
 
+def check_reference(report, expected):
+    """Compare every stage 3 measurement, allowing newer agent counters."""
+    if report.keys() != expected.keys():
+        raise ValueError("different development captures in go-agent.json")
+    for episode, fields in expected.items():
+        for key, value in fields.items():
+            if key not in report[episode] or report[episode][key] != value:
+                raise ValueError(f"{episode}: {key} differs from go-agent.json")
+
+
 def main():
     report = {}
     for row, revision, original in captures.development().values():
         path = captures.sample(row, revision, fetch=False)
         report[row["episode"]] = check(row, path, original)
     print(json.dumps(report, indent=2, sort_keys=True))
+    check_reference(report, json.loads(captures.MANIFEST.with_name("go-agent.json").read_text()))
 
 
 if __name__ == "__main__":

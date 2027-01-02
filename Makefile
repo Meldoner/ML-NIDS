@@ -42,10 +42,23 @@ check-workspace: check
 check-monitoring: check
 	python -m scripts.verify_monitoring
 
-.PHONY: check-training
+# Use cached inputs unless the caller explicitly requests missing captures.
+fetch_flag = $(if $(filter 1,$(FETCH)),--fetch)
+
+.PHONY: check-replay check-training check-coursework
+check-replay: check
+	python -m scripts.captures $(fetch_flag)
+	python -m scripts.verify_agent > build/go-agent.json
+	python -m scripts.verify_analyzer > build/scan.json
+
 check-training: check
-	PYTHONPATH=build/python python -m ml.training.prepare
+	PYTHONPATH=build/python python -m ml.training.prepare $(fetch_flag)
 	diff -u docs/experiments/training.json build/training/report.json
+
+check-coursework: build/models-early.zip check
+	PYTHONPATH=build/python OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 GOMAXPROCS=2 \
+		python -m scripts.compare_coursework $(fetch_flag)
+	sha256sum build/coursework-23/summary.json
 
 .PHONY: windows-training windows-transfer windows-slow windows-early windows-compare
 windows-compare:

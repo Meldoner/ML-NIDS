@@ -52,12 +52,7 @@
 
 ## Как повторить
 
-Стенд работал на Linux x86-64 с Go 1.26.12, PostgreSQL 17.12, Python 3.12.3, Playwright 1.66.1 и Google Chrome 159.0.8154.112. Нужны Make, Docker с BuildKit, установленный Chrome и виртуальное окружение Python. Команды запускаются из корня проекта.
-
-```bash
-python -m pip install -r tools/dashboard-requirements.txt
-make check-workspace
-```
+Стенд работал на Linux x86-64 с Go 1.26.12, PostgreSQL 17.12, Python 3.12.3, Playwright 1.66.1 и Google Chrome 159.0.8154.112. В [окружении для проверки панели](./README.md#панель-без-моделей) выполните `make check-workspace`.
 
 Команда собирает приложение, создаёт временный PostgreSQL, запускает анализатор на loopback и выполняет проверки. Внешняя БД и загрузка PCAP не требуются. Повторный запуск с собранными программами и записью JSON выполняется командой `python -m scripts.verify_workspace > build/workspace.json`. Снимки сохраняются в `build/` с именами `overview`, `journal-ml` и `workspace-users`. Для ширины 390 пикселей добавляется суффикс `-mobile`.
 

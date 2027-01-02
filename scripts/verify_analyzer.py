@@ -4,6 +4,7 @@ from collections import Counter
 import json
 import secrets
 import subprocess
+import sys
 import tempfile
 
 import requests
@@ -77,6 +78,9 @@ def main():
     report["python_first_seen_us"] = round(alert["timestamp"] * 1_000_000)
     report["observation_delta_us"] = event["first_seen_us"] - report["python_first_seen_us"]
     print(json.dumps(report, indent=2, sort_keys=True))
+    stats = report["analyzer"]
+    print(f"{path.stem}: {stats['accepted_batches']} batches, {stats['duplicates']} duplicates, "
+          f"{stats['alerts']} alerts", file=sys.stderr)
 
 
 if __name__ == "__main__":

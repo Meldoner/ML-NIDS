@@ -19,16 +19,16 @@
 
 ## Повторение эксперимента
 
-В корне репозитория на Linux нужны Make, Docker с BuildKit и виртуальное окружение Python 3.12. Проверено с Go 1.26.12, Python 3.12.3, Protobuf 7.37.1, DuckDB 2.0.1 и Requests 2.34.1. DuckDB читает разметку Parquet локально. Постоянная база данных для подготовки не нужна.
+Из корня проекта на Linux с Make и Docker BuildKit активируйте окружение Python 3.12. Подойдёт окружение [первого прогона](./README.md#первый-прогон). Для отдельного запуска создайте его командами `python3.12 -m venv .venv` и `source .venv/bin/activate`.
 
 ```bash
 python -m pip install -r tools/training-requirements.txt
-make check
-PYTHONPATH=build/python python -m ml.training.prepare --fetch
-make check-training
+make check-training FETCH=1
 ```
 
-Первый запуск с `--fetch` загружает отсутствующие объекты в `data/baseline/`. С пустым кэшем это 270 699 369 байт данных. Команда `make check-training` собирает приложения, заново формирует выборку из кэша и сравнивает отчёт с [контрольным](./training.json). Для подготовки без пересборки и без скачивания используйте `PYTHONPATH=build/python python -m ml.training.prepare`. При несовпадении SHA-256 подготовка останавливается.
+Команда собирает приложения, получает недостающие записи и разметку в `data/baseline/` (270 699 369 байт при пустом кэше), формирует выборку и сравнивает отчёт с [контрольным](./training.json). При несовпадении SHA-256 подготовка останавливается. Для повтора с локальными данными выполните `make check-training`. Для демонстрации в Compose используйте файл `data/baseline/training-fri-scan.pcapng`.
+
+Проверено с Go 1.26.12, Python 3.12.3, Protobuf 7.37.1, DuckDB 2.0.1 и Requests 2.34.1. DuckDB читает разметку Parquet локально. Постоянная база данных для подготовки не нужна.
 
 | Файл в `build/training/` | Содержимое |
 | --- | --- |

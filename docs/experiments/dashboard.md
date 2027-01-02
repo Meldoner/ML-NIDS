@@ -57,13 +57,7 @@ rmdir "$SPOOL_DIR" && docker stop ml-nids-pilot &&
 
 ## Автоматическая проверка
 
-Нужны установленный Google Chrome, Docker и активное окружение Python 3.12. [Зависимости Playwright](../../tools/dashboard-requirements.txt) используются только для этой проверки. Обычная сборка `make check` работает без браузера, PCAP и запущенной БД.
-
-```bash
-python -m pip install -r tools/dashboard-requirements.txt
-python -m scripts.captures --fetch
-make check-dashboard
-```
+Подготовьте [окружение для проверки панели и запись `fri-scan`](./README.md#панель-без-моделей). Выполните `make check-dashboard`.
 
 Для повторного измерения с уже собранными программами выполните `python -m scripts.verify_dashboard > build/dashboard.json`. Снимки для экранов шириной 1440 и 390 пикселей появятся в `build/dashboard.png` и `build/dashboard-mobile.png`. Новый прогон создаст собственную БД. С этапа 7 одинаковые идентификаторы наблюдения дают тот же ID карточки.
 

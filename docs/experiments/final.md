@@ -120,20 +120,49 @@ LightGBM добавил Delay DDoS № 9 и Delay DoS № 20 без потерь
 
 ## Воспроизведение
 
-Для сверки отчётов нужны окружение Python из [протокола](./comparison.md#воспроизведение) и сгенерированный при `make check` код. Порядок архивов — Windows, затем Linux. Для аудита нужны обе матрицы из [0.16.4](./early.md#воспроизведение). Для опыта с повторами подготовьте также выгрузки записей 0.16.6 и группировщик Go. Для проверки девяти правил нужны [экспорты MVP](./README.md#как-повторить-исходный-эксперимент-python). Для прогона панели подготовьте [входные файлы и Chrome](./acceptance.md), Docker, `build/models-early.zip` и свободное место в tmpfs. Обучение и нагрузочные испытания запускайте последовательно.
+Выберите нужную проверку и подготовьте [окружение ML](./README.md#окружение-ml) для прямых вызовов Python. Обучение и нагрузочные испытания запускайте последовательно. Для сравнения качества трёх режимов на 23 записях есть [отдельный сценарий](./coursework-23.md#как-повторить).
+
+### Отчёты и обучающая выборка
+
+**Сверка платформ.** Укажите пути к двум архивам из [сравнения классификаторов](./comparison.md#воспроизведение) в порядке Windows, Linux.
 
 ```bash
-export PYTHONPATH=build/python OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 GOMAXPROCS=3
 python -m scripts.compare_platforms windows/results.zip linux/results.zip
-python -m ml.training.sample_audit --deduplicate
-python -m scripts.benchmark_rules --output build/acceptance/rules-0167.json
-TMPDIR=/dev/shm python -m scripts.acceptance --memory-db --samples training-fri-scan --cycles 40 --speeds 1 7 8
+```
+
+[Сценарий](../../scripts/compare_platforms.py) читает выбранные JSON внутри ZIP, проверяет манифесты, пересчитывает совместный лимит по профилям и повторяет выбор множителя. Доверие к весам определяется отдельно по локальному манифесту.
+
+**Аудит выборки.** Для подсчёта повторов нужны [матрицы](./early.md#воспроизведение) `build/transfer/training.npz` и `build/slow/early.npz`. Выполните `python -m ml.training.sample_audit`. Чтобы [сравнить два варианта обучения](../../ml/training/sample_audit.py), добавьте `--deduplicate`. Для этого нужны также [выгрузки 0.16.6](./comparison.md#воспроизведение) и группировщик Go.
+
+Для медиан перебора на обучении отобраны строки с `y == 1`. При чтении `Password attacks.pcap` через [load_record](../../ml/training/comparison_metrics.py) применена та же маска разметки `context[9, context[8].astype(bool)].astype(bool)`, что и в расчёте `raw_window_confusion`. На этих строках из вероятностей локального LightGBM взят класс с максимумом вероятности, для каждого класса атаки оценка `1 − P(benign)` сопоставлена с его порогом `repeat`.
+
+### Скорость правил
+
+Выполните [экспорт пяти JSON курсовой](./baseline.md#как-повторить-исходный-эксперимент-python) в отдельном каталоге. Вернитесь в корень `main` с полной историей Git и активируйте окружение Python 3.13.1. Если файлы уже лежат в `data/baseline/` текущего проекта, опустите `--exports` вместе с путём.
+
+```bash
+python -m scripts.benchmark_rules --exports ../ml-nids-baseline/data/baseline --output build/acceptance/rules-0167.json
+```
+
+Сценарий проверяет SHA-256 входных сводок и различия в вердиктах. Сравните медианы семи повторов с [измерениями движков](#сравнение-с-курсовой). Время зависит от стенда.
+
+### Нагрузка и задержка
+
+Для [измерения в браузере](#задержка-до-видимого-сигнала) нужны рабочая копия Git, [окружение ML с Playwright](./README.md#окружение-ml), Chrome, Docker и `build/models-early.zip`. В `data/baseline/` подготовьте [mon-normal.pcapng](./README.md#первый-прогон) и [training-fri-scan.pcapng](./training.md#повторение-эксперимента). Для короткой проверки при 1× с дисковой БД выполните следующую команду.
+
+```bash
 TMPDIR=/dev/shm python -m scripts.acceptance --speeds 1
 ```
 
-[Сверка отчётов](../../scripts/compare_platforms.py) читает выбранные JSON внутри ZIP, проверяет манифесты, пересчитывает совместный лимит по профилям и повторяет выбор множителя. Доверие к весам определяется отдельно по локальному манифесту. [Аудит](../../ml/training/sample_audit.py) без параметра считает только повторы. Для медиан перебора на обучении отобраны строки с `y == 1`. При чтении `Password attacks.pcap` через [load_record](../../ml/training/comparison_metrics.py) применена та же маска разметки `context[9, context[8].astype(bool)].astype(bool)`, что и в расчёте `raw_window_confusion`. На этих строках из вероятностей локального LightGBM взят класс с максимумом вероятности, для каждого класса атаки оценка `1 − P(benign)` сопоставлена с его порогом `repeat`.
+Для длительной серии проверьте свободное место в `/dev/shm` и запас памяти под временную PostgreSQL (tmpfs до 2 ГиБ).
 
-Отчёты и промежуточные измерения остаются в `build/`. [Сценарий нагрузки](../../scripts/acceptance.py) записывает отдельные результаты в `build/acceptance/<дата-время>/`. Ключ `memory_db` отличает размещение БД в памяти от обычного запуска. Изменение действует только в одноразовом тестовом контейнере.
+```bash
+TMPDIR=/dev/shm python -m scripts.acceptance --memory-db --samples training-fri-scan --cycles 40 --speeds 1 7 8
+```
+
+[Сценарий нагрузки](../../scripts/acceptance.py) записывает отдельные результаты в `build/acceptance/<дата-время>/`. Ключ `memory_db` отличает размещение БД в памяти от обычного запуска. Изменение действует только в одноразовом тестовом контейнере.
+
+### Контрольные суммы
 
 | Данные | SHA-256 |
 |---|---|

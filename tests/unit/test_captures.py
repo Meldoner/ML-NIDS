@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from scripts import captures
+from scripts import captures, verify_agent
 
 
 MANIFEST = json.loads(captures.MANIFEST.read_text())
@@ -51,3 +51,18 @@ def test_development_excludes_reserved_captures():
         assert row["episode"] == name
         assert revision == MANIFEST["revision"]
         assert result == REFERENCE["episodes"][name]
+
+
+def test_agent_reference_allows_new_counters_but_requires_every_measurement():
+    expected = json.loads(captures.MANIFEST.with_name("go-agent.json").read_text())
+    report = {name: dict(fields, queue_depth=0) for name, fields in expected.items()}
+    verify_agent.check_reference(report, expected)
+    report["fri-scan"]["batches"] += 1
+    with pytest.raises(ValueError, match="fri-scan: batches"):
+        verify_agent.check_reference(report, expected)
+    del report["fri-scan"]["batches"]
+    with pytest.raises(ValueError, match="fri-scan: batches"):
+        verify_agent.check_reference(report, expected)
+    del report["fri-scan"]
+    with pytest.raises(ValueError, match="different development captures"):
+        verify_agent.check_reference(report, expected)

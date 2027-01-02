@@ -73,12 +73,7 @@ PY
 
 ## Как повторить испытания
 
-Стенд использовал Linux 6.8 x86-64, Go 1.26.12, PostgreSQL 17.12, Python 3.12.3, Playwright 1.66.1 и Chrome 159.0.8154.112. Нужны Docker с BuildKit, Make, установленный Google Chrome и активное окружение Python. Сценарии создают временные БД и отдельные каталоги очереди. Внешние базы и реальные учётные записи в проверке не используются.
-
-```bash
-python -m pip install -r tools/dashboard-requirements.txt
-make check-access check-storage
-```
+Стенд использовал Linux 6.8 x86-64, Go 1.26.12, PostgreSQL 17.12, Python 3.12.3, Playwright 1.66.1 и Chrome 159.0.8154.112. В [окружении для проверки панели](./README.md#панель-без-моделей) выполните `make check-access check-storage`. Сценарии создают временные БД и отдельные каталоги очереди. Внешние базы и реальные учётные записи в проверке не используются.
 
 Для повторной записи протокола с уже собранными программами выполните `python -m scripts.verify_access > build/access.json`. Снимок браузера появится в `build/dashboard-access.png`.
 
