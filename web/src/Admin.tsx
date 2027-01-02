@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, date, time } from "./episodes";
 import { Icon } from "./Icon";
 
@@ -16,26 +16,29 @@ function Editor({account, onSave, cancel, busy}: {
 }) {
   const [entry,edit]=useState(account);
   const create = !entry.version;
-  return <form className="editor" onSubmit={event=>{
+  return <form className="editor" onKeyDown={event=>{
+    if (event.key==="Escape" && !busy) cancel();
+  }} onSubmit={event=>{
     event.preventDefault();
     onSave(entry,String(new FormData(event.currentTarget).get("password")??""));
   }}>
     <div className="panel-title"><h2>{create?"Новый пользователь":"Изменение доступа"}</h2>
       <button type="button" onClick={cancel} aria-label="Закрыть форму" disabled={busy}><Icon name="close"/></button></div>
     <label>Логин<input autoFocus required readOnly={!create} autoComplete="off" maxLength={32}
+      aria-describedby={create ? "login-hint" : undefined}
       pattern="[a-z][a-z0-9._\-]{2,31}" value={entry.username} onChange={e=>edit({...entry,username:e.target.value})}/></label>
-    {create && <small>3–32 символа. Начните со строчной латинской буквы. Допустимы цифры, точка, дефис и подчёркивание.</small>}
+    {create && <small id="login-hint">3–32 символа. Начните со строчной латинской буквы. Допустимы цифры, точка, дефис и подчёркивание.</small>}
     <fieldset><legend>Роли</legend>
       {(Object.keys(roles) as Role[]).map(role=><label key={role} className="choice">
         <input type="checkbox" checked={entry.roles.includes(role)} onChange={e=>edit({...entry,
           roles:e.target.checked ? [...entry.roles,role] : entry.roles.filter(r=>r!==role)})}/>
         <span>{roles[role]}<small>{descriptions[role]}</small></span>
       </label>)}
-      {!entry.roles.length && <small>Выберите хотя бы одну роль.</small>}
+      {!entry.roles.length && <small role="alert">Выберите хотя бы одну роль.</small>}
     </fieldset>
     <label>{create ? "Пароль" : "Новый пароль"}<input name="password" autoComplete="new-password" type="password"
-      minLength={15} maxLength={1024} required={create}/></label>
-    <small>От 15 символов, до 1024 байт.{!create && " Оставьте поле пустым, чтобы сохранить пароль."}</small>
+      minLength={15} maxLength={1024} required={create} aria-describedby="password-hint"/></label>
+    <small id="password-hint">От 15 символов, до 1024 байт.{!create && " Оставьте поле пустым, чтобы сохранить пароль."}</small>
     {!create && <label className="choice"><input type="checkbox" checked={entry.disabled}
       onChange={e=>edit({...entry,disabled:e.target.checked})}/>Заблокировать вход</label>}
     {!create && <p className="muted">После сохранения пользователю нужно будет войти заново.</p>}
@@ -54,6 +57,13 @@ export function Admin({user,signOut}: {user:Account; signOut:()=>void}) {
   const [generation,reload]=useState(0);
   const [busy,working]=useState(false);
   const [loading,setLoading]=useState(true);
+  const opener=useRef<HTMLButtonElement|null>(null);
+  useEffect(()=>{
+    if (!selected && !busy && opener.current) {
+      opener.current.focus();
+      opener.current=null;
+    }
+  },[selected,busy]);
   useEffect(()=>{
     const controller=new AbortController();
     async function read() {
@@ -71,7 +81,8 @@ export function Admin({user,signOut}: {user:Account; signOut:()=>void}) {
     return ()=>controller.abort();
   },[generation,signOut]);
 
-  function open(account:Account|null) {
+  function open(account:Account|null, button?:HTMLButtonElement) {
+    if (button) opener.current=button;
     select(account);setError("");notify("");
   }
   async function save(entry:Account,password:string) {
@@ -99,10 +110,10 @@ export function Admin({user,signOut}: {user:Account; signOut:()=>void}) {
     <div className="accounts">
       <section className="panel directory">
         <div className="panel-title"><h2>Учётные записи</h2>
-          <button className="solid" disabled={busy} onClick={()=>open(initial)}><Icon name="plus"/>Добавить</button></div>
+          <button className="solid" disabled={busy} onClick={e=>open(initial,e.currentTarget)}><Icon name="plus"/>Добавить</button></div>
         {loading && <p className="muted">Загрузка аккаунтов…</p>}
         {people.map(person=><button key={person.username} className="person" disabled={busy}
-          aria-pressed={person.username===selected?.username} onClick={()=>open(person)}>
+          aria-pressed={person.username===selected?.username} onClick={e=>open(person,e.currentTarget)}>
           <div><strong>{person.username}{person.username===user.username && " (вы)"}</strong>
             <small>{names(person)}</small></div>
           <span className={person.disabled ? "positive" : "available"}>{person.disabled ? "Заблокирован" : "Активен"}</span>

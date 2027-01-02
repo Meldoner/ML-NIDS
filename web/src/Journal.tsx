@@ -5,12 +5,13 @@ import { Card, severity } from "./Card";
 import { reviews } from "./Review";
 import { Icon } from "./Icon";
 
+export type JournalConnection = "connecting" | "live" | "retrying" | "invalid" | "failed";
 type Props = {
-  kind:Journal; filters:Filters; change:(f:Filters)=>void; canDecide:boolean; alerts:Episode[];
-  setLive:(value:boolean)=>void; setOffline:(value:boolean)=>void; signOut:()=>void;
+  kind:Journal; filters:Filters; change:(f:Filters)=>void; canDecide:boolean; alerts:Episode[]; offline:boolean;
+  setConnection:(value:JournalConnection)=>void; signOut:()=>void;
 };
 
-export function JournalView({kind, filters, change, canDecide, alerts, setLive, setOffline, signOut}:Props) {
+export function JournalView({kind, filters, change, canDecide, alerts, offline, setConnection, signOut}:Props) {
   const [items,setItems] = useState<Change[]>([]);
   const [selected,select] = useState<Episode | null>(null);
   const [before,setBefore] = useState("");
@@ -35,7 +36,7 @@ export function JournalView({kind, filters, change, canDecide, alerts, setLive, 
   },[filters.period]);
 
   useEffect(() => {
-    setLive(false);
+    setConnection(invalid ? "invalid" : "connecting");
     setError("");
     if (invalid) return;
     const controller = new AbortController();
@@ -51,17 +52,17 @@ export function JournalView({kind, filters, change, canDecide, alerts, setLive, 
         if (signal.aborted) return;
         if (response.status===401) return signOut();
         if (response.status===503) {
-          setOffline(true); setLive(false); setLoading(false);
+          setConnection("retrying"); setLoading(false);
           retry=window.setTimeout(load,1000);
           return;
         }
         if (!response.ok) throw Error();
         const page:Page = await response.json();
         if (signal.aborted) return;
-        setOffline(false); setLoading(false); setItems(page.items);
+        setConnection("connecting"); setLoading(false); setItems(page.items);
         setBefore(page.has_more ? page.items.at(-1)!.cursor : "");
         stream = new EventSource(api+"episodes/stream?after="+page.head);
-        stream.onopen = () => { setLive(true); setOffline(false); };
+        stream.onopen = () => setConnection("live");
         stream.onmessage = event => {
           const episode:Episode = JSON.parse(event.data);
           const update = {cursor:event.lastEventId,episode};
@@ -76,12 +77,12 @@ export function JournalView({kind, filters, change, canDecide, alerts, setLive, 
           select(old => old?.episode_id === episode.episode_id && old.revision < episode.revision ? episode : old);
         };
         stream.onerror = () => {
-          setLive(false); setOffline(true);
+          setConnection("retrying");
           if (stream?.readyState===EventSource.CLOSED && !signal.aborted) retry=window.setTimeout(load,1000);
         };
       } catch {
         if (!signal.aborted) {
-          setLoading(false); setLive(false);
+          setLoading(false); setConnection("failed");
           setError("Не удалось загрузить журнал. Проверьте подключение.");
         }
       }
@@ -119,13 +120,20 @@ export function JournalView({kind, filters, change, canDecide, alerts, setLive, 
   function open(e:Episode) {
     select(e); showList(false);
     requestAnimationFrame(() => {
-      if (window.matchMedia("(max-width: 800px)").matches) detail.current?.scrollIntoView({block:"start"});
+      detail.current?.focus({preventScroll:true});
+      if (detail.current && (window.matchMedia("(max-width: 800px)").matches || detail.current.getBoundingClientRect().top<0)) {
+        detail.current.scrollIntoView({block:"start"});
+      }
     });
   }
   function back() {
+    const row=feed.current?.querySelector<HTMLButtonElement>('.row[aria-pressed="true"]');
     select(null); showList(true);
-    feed.current?.focus();
-    feed.current?.scrollIntoView({block:"nearest"});
+    requestAnimationFrame(() => {
+      const target=row?.isConnected ? row : feed.current;
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:"nearest"});
+    });
   }
 
   const saved = new Set(items.map(item=>item.episode.episode_id));
@@ -134,29 +142,34 @@ export function JournalView({kind, filters, change, canDecide, alerts, setLive, 
   const latest = selected && list.find(e=>e.episode_id===selected.episode_id);
   const active = listOnly || invalid ? null : latest || selected || list[0];
   const filtered = Object.values(filters).some(Boolean);
+  const unavailable = !loading && (offline || Boolean(error));
   return <>
     <Toolbar kind={kind} filters={filters} change={update}/>
     {error && <p role="alert">{error} <button onClick={()=>reload(v=>v+1)}>Повторить</button></p>}
     {!invalid && <div className={"columns"+(listOnly ? " list-only" : "")}>
-      <section ref={feed} tabIndex={-1} className="panel feed">
-        <div className="feed-head"><h2>События <span>{list.length}{before && "+"}</span></h2>
-          <span>{loading ? "Обновление…" : "По обновлению"}</span></div>
+      <section ref={feed} tabIndex={-1} className="panel feed" aria-label="Список событий">
+        <div className="feed-head"><h2>События {(!unavailable || list.length>0) && <span>{list.length}{before && "+"}</span>}</h2>
+          <span>{loading ? "Обновление…" : unavailable ? "Неполные данные" : "По обновлению"}</span></div>
         <div className="rows">
           {list.map(e=><button key={e.episode_id} className="row" data-row-id={e.episode_id}
             aria-pressed={e.episode_id===active?.episode_id} onClick={()=>open(e)}>
-            <b><i className={"level "+e.severity} title={e.severity && severity[e.severity]}/>{title(e)}</b>
+            <b><i className={"level "+e.severity} aria-hidden="true"/>{title(e)}</b>
             <time title="Время обнаружения, UTC">{time(e.detected_at_us)}</time>
             <code>{e.src_ip} → {e.dst_ip}{e.dst_port!=null && ":"+e.dst_port}</code>
             <span className="row-meta">{detector(e)} · {date(e.detected_at_us)} UTC{pending.has(e.episode_id) && " · На диске"}</span>
-            <span className={"state "+e.review_status}>{reviews[e.review_status]}</span>
+            <span className={"state "+e.review_status}>{reviews[e.review_status]}
+              {e.severity && <span className="severity"> · {severity[e.severity]} важность</span>}
+            </span>
           </button>)}
-          {!list.length && <div className="empty">{loading ? "Загрузка журнала…" : filtered ?
+          {!list.length && <div className="empty" aria-live="polite">{loading ? "Загрузка журнала…" :
+            unavailable ? "Не удалось получить события." : filtered ?
             <>Нет событий по этим условиям. <button onClick={()=>update(empty)}>Сбросить фильтры</button></> :
             kind==="ml" ? "Пока нет аномалий, найденных только моделями." : "Новых тревог пока нет."}</div>}
           {before && <button className="more" onClick={older} disabled={paging}>{paging ? "Загрузка…" : "Загрузить ещё"}</button>}
         </div>
       </section>
-      {!listOnly && <div ref={detail} className="detail">{active ?
+      {!listOnly && (active || (!loading && !unavailable)) && <div ref={detail} className="detail" tabIndex={-1} role="region" aria-label="Карточка события"
+        onKeyDown={event=>{if(active && event.key==="Escape") back();}}>{active ?
         <Card key={active.episode_id} event={active} canDecide={canDecide} pin={()=>select(active)} back={back} outside={!matches(active,query)}/> :
         <section className="panel empty"><Icon name={kind==="ml"?"ml":"scan"}/>
           <h2>{filtered ? "Измените условия поиска" : kind==="ml" ? "Оценки моделей" : "Ожидание событий"}</h2>

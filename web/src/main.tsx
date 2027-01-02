@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { createRoot } from "react-dom/client";
-import { api } from "./episodes";
+import { api, type Episode } from "./episodes";
 import { Monitor, type MonitorStatus } from "./Monitor";
 import { Icon } from "./Icon";
-import { Brand, Login } from "./Login";
-import { JournalView } from "./Journal";
+import { Brand, Login, ThemeButton } from "./Login";
+import { JournalView, type JournalConnection } from "./Journal";
 import { Overview } from "./Overview";
 import { Admin, roles, type Account } from "./Admin";
 import { empty, type Journal, type Filters, type Period } from "./Filters";
@@ -13,15 +13,24 @@ import "./style.css";
 const sections = {overview: "Обзор", threats: "Угрозы", ml: "Аномалии ML", users: "Пользователи"};
 type Section = keyof typeof sections;
 
-function Workspace({user, signOut}: {user:Account; signOut:()=>void}) {
-  const [tab, go] = useState<Section>("overview");
-  const [filters, setFilters] = useState({threats:empty, ml:empty});
-  const [period, setPeriod] = useState<Period>("1h");
-  const [status, setStatus] = useState<MonitorStatus | null>(null);
-  const [live, setLive] = useState(false);
-  const [offline, setOffline] = useState(false);
-  const [error, setError] = useState("");
+const connectionLabels:Record<JournalConnection,string> = {
+  connecting:"Подключение…", live:"Подключено", retrying:"Подключение…",
+  invalid:"Проверьте даты", failed:"Журнал недоступен",
+};
 
+function PageHead({tab, connection, setAlerts, signOut}: {
+  tab:Section; connection:JournalConnection;
+  setAlerts:Dispatch<SetStateAction<Episode[]>>; signOut:()=>void;
+}) {
+  const [status, setStatus] = useState<MonitorStatus | null>(null);
+  const heading = tab === "threats" ? "Журнал угроз" : tab === "overview" ? "Обзор сегмента" : sections[tab];
+  const state = tab==="threats" || tab==="ml" ? connection : status ? "live" : "connecting";
+  useEffect(() => {
+    document.title = heading + " · ML-NIDS";
+    return () => { document.title = "ML-NIDS · Мониторинг сети"; };
+  }, [heading]);
+
+  // Sensor counters change every second. Only queued alerts affect the rest of the workspace.
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
@@ -31,15 +40,40 @@ function Workspace({user, signOut}: {user:Account; signOut:()=>void}) {
         const response = await fetch(api + "status", {signal});
         if (response.status === 401) return signOut();
         if (!response.ok) throw Error();
-        setStatus(await response.json());
+        const next:MonitorStatus = await response.json();
+        if (signal.aborted) return;
+        setStatus(next);
+        const alerts = next.queue.alerts ?? [];
+        setAlerts(old => old.length || alerts.length ? alerts : old);
       } catch {
-        if (!signal.aborted) setStatus(null);
+        if (!signal.aborted) {
+          setStatus(null);
+          setAlerts(old => old.length ? [] : old);
+        }
       }
       if (!signal.aborted) timer = window.setTimeout(poll, 1000);
     }
     poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [signOut]);
+  }, [signOut,setAlerts]);
+
+  return <div className="page-head">
+    <div className="title">
+      <h1>{heading}</h1>
+      <span role="status" className={state==="live" ? "live" : "offline"}>{connectionLabels[state]}</span>
+    </div>
+    {tab!=="users" && <Monitor status={status} offline={state==="retrying"}/>}
+  </div>;
+}
+
+function Workspace({user, signOut}: {user:Account; signOut:()=>void}) {
+  const [tab, go] = useState<Section>("overview");
+  const [filters, setFilters] = useState({threats:empty, ml:empty});
+  const [period, setPeriod] = useState<Period>("1h");
+  const [alerts, setAlerts] = useState<Episode[]>([]);
+  const [connection, setConnection] = useState<JournalConnection>("connecting");
+  const [error, setError] = useState("");
+  const main = useRef<HTMLElement>(null);
 
   async function logout() {
     try {
@@ -51,21 +85,18 @@ function Workspace({user, signOut}: {user:Account; signOut:()=>void}) {
 
   function navigate(next: Section) {
     if (tab===next) return;
-    setError(""); setLive(false); setOffline(false); go(next);
+    setError(""); setConnection("connecting"); go(next);
+    window.scrollTo(0,0);
   }
   function inspect(kind: Journal, conditions: Partial<Filters>) {
     setFilters(old => ({...old, [kind]:{...empty, period, ...conditions}}));
     navigate(kind);
+    main.current?.focus({preventScroll:true});
   }
 
-  const heading = tab === "threats" ? "Журнал угроз" : tab === "overview" ? "Обзор сегмента" : sections[tab];
   const journal = tab === "threats" || tab === "ml";
-  const connected = journal ? live : Boolean(status);
-  useEffect(() => {
-    document.title = heading + " · ML-NIDS";
-    return () => { document.title = "ML-NIDS · Мониторинг сети"; };
-  }, [heading]);
   return <>
+    <a className="skip" href="#workspace">К содержимому</a>
     <header><div className="bar"><Brand/>
       <nav aria-label="Разделы панели">
         {(Object.keys(sections) as Section[]).filter(key => key!=="users" || user.roles.includes("admin"))
@@ -73,20 +104,19 @@ function Workspace({user, signOut}: {user:Account; signOut:()=>void}) {
             <Icon name={key}/>{sections[key]}
           </button>)}
       </nav>
-      <span className="account"><Icon name="user"/><div><strong>{user.username}</strong><small>{user.roles.map(role => roles[role]).join(" · ")}</small></div></span>
-      <button className="exit" onClick={logout} aria-label="Выйти" title="Выйти"><Icon name="exit"/></button>
-    </div></header>
-    <main className="workspace">
-      <div className="title">
-        <h1>{heading}</h1>
-        <span role="status" className={connected ? "live" : "offline"}>{connected ? "Подключено" : "Подключение…"}</span>
+      <ThemeButton/>
+      <div className="account"><span aria-hidden="true">{user.username[0]}</span>
+        <div><strong>{user.username}</strong><small>{user.roles.map(role => roles[role]).join(" · ")}</small></div>
       </div>
-      {tab!=="users" && <Monitor status={status} offline={offline}/>}
+      <button className="icon-button" onClick={logout} aria-label="Выйти" title="Выйти"><Icon name="exit"/></button>
+    </div></header>
+    <main className="workspace" id="workspace" ref={main} tabIndex={-1}>
+      <PageHead tab={tab} connection={connection} setAlerts={setAlerts} signOut={signOut}/>
       {error && <p role="alert">{error}</p>}
       {tab==="overview" && <Overview period={period} setPeriod={setPeriod} inspect={inspect} signOut={signOut}/>}
       {journal && <JournalView key={tab} kind={tab} filters={filters[tab]} change={value => setFilters(old => ({...old,[tab]:value}))}
-        canDecide={user.roles.includes("analyst")} alerts={status?.queue.alerts ?? []}
-        setLive={setLive} setOffline={setOffline} signOut={signOut}/>}
+        canDecide={user.roles.includes("analyst")} alerts={alerts} offline={connection==="retrying"}
+        setConnection={setConnection} signOut={signOut}/>}
       {tab==="users" && user.roles.includes("admin") && <Admin user={user} signOut={signOut}/>}
     </main>
   </>;

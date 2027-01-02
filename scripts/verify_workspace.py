@@ -10,6 +10,8 @@ from scripts import captures
 from scripts.verify_dashboard import BUILD, bootstrap, create_analyst, database, login, server
 from scripts.verify_storage import wait
 
+WIDTHS = (320, 390, 768, 1024, 1440)
+
 
 def send_traffic(base, key, run):
     sample = json.loads((captures.ROOT / "contracts/examples/traffic-v2.json").read_text())
@@ -112,10 +114,19 @@ def logout(page):
 
 
 def capture(page, name):
-    for width in (390, 1440):
+    for width in WIDTHS:
         page.set_viewport_size({"width": width, "height": 960})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (name, width)
-        page.screenshot(path=BUILD / (name + ("-mobile" if width == 390 else "") + ".png"), full_page=True)
+        if width in (390, 1440):
+            page.screenshot(path=BUILD / (name + ("-mobile" if width == 390 else "") + ".png"), full_page=True)
+    page.evaluate("document.documentElement.style.fontSize = '200%'")
+    try:
+        for width in (320, 390, 768, 1024):
+            page.set_viewport_size({"width": width, "height": 960})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (name, width, "200%")
+    finally:
+        page.evaluate("document.documentElement.style.fontSize = ''")
+        page.set_viewport_size({"width": 1440, "height": 960})
 
 
 def analyst(page, base, password, key, sql):
@@ -123,15 +134,36 @@ def analyst(page, base, password, key, sql):
     expect(page.locator("nav")).not_to_contain_text("Пользователи")
     expect(page.locator(".period [aria-pressed=true]")).to_have_text("1 час")
     expect(page.locator(".sources button")).to_have_count(5)
+    source = page.locator(".sources button").first
+    visible = " ".join(source.inner_text().split())
+    expect(source).to_have_accessible_name(visible)
+    expect(source).to_have_accessible_description("Доля и число пакетов. Открыть угрозы для этого IP-адреса.")
     capture(page, "overview")
+    page.get_by_role("button", name="Включить светлую тему").click()
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    page.get_by_role("button", name="Включить тёмную тему").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.get_by_role("button", name="Таблица").click()
+    samples = page.locator(".samples tbody tr")
+    expect(samples).to_have_count(30)
+    packets = sum(int("".join(s.split())) for s in samples.locator("td:last-child").all_text_contents())
+    assert packets == int("".join(page.locator(".totals strong").inner_text().split()))
     page.get_by_role("button", name="Байты").click()
     expect(page.locator(".totals")).to_contain_text("полезной нагрузки")
-    page.get_by_role("slider").press("ArrowLeft")
+    expect(page.locator(".samples thead")).to_contain_text("Байты")
+    page.get_by_role("button", name="К графику").click()
+    slider = page.get_by_role("slider")
+    slider.press("ArrowLeft")
     expect(page.locator(".tooltip")).to_be_visible()
+    slider.press("Escape")
+    expect(page.locator(".tooltip")).to_have_count(0)
     for period, step in [("15 минут", "30 с"), ("24 часа", "48 мин"), ("1 час", "2 мин")]:
         page.get_by_role("button", name=period, exact=True).click()
         expect(page.locator(".footnote")).to_contain_text(step)
-    page.locator(".sources button").first.click()
+        expect(page.get_by_role("button", name="Байты")).to_have_attribute("aria-pressed", "true")
+    source.press("Enter")
+    expect(page.get_by_role("main")).to_be_focused()
     search = page.get_by_role("searchbox")
     period = page.get_by_label("Период обнаружения")
     expect(search).to_have_value("10.20.4.18")
@@ -139,13 +171,33 @@ def analyst(page, base, password, key, sql):
     rows = page.locator(".row")
     expect(rows).to_have_count(1)
     expect(rows).to_contain_text("Правило + ML")
+    expect(rows.locator(".severity")).to_contain_text("важность")
+    rows.press("Enter")
+    expect(page.locator(".detail")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(rows).to_be_focused()
     period.select_option("custom")
     page.get_by_label("Обнаружено с (UTC)").fill("2025-01-01T10:00")
     page.get_by_label("До (UTC)").fill("2025-01-01T09:00")
     expect(page.get_by_role("alert")).to_contain_text("Конец периода")
+    expect(page.get_by_role("status")).to_have_text("Проверьте даты")
+    expect(page.get_by_label("До (UTC)")).to_have_attribute("aria-describedby", "range-error")
     page.get_by_label("До (UTC)").fill("2025-01-01T11:00")
     expect(rows).to_have_count(0)
     period.select_option("1h")
+    expect(rows).to_have_count(1)
+    # A failed query must not look like a successful search with zero results.
+    page.route("**/episodes?*", lambda route: route.fulfill(status=500), times=1)
+    search.fill("missing-event")
+    expect(page.get_by_role("alert")).to_contain_text("Не удалось загрузить журнал")
+    expect(page.get_by_role("status")).to_have_text("Журнал недоступен")
+    expect(page.locator(".feed")).to_contain_text("Неполные данные")
+    expect(page.locator(".feed")).not_to_contain_text("Нет событий")
+    expect(page.locator(".detail")).to_have_count(0)
+    page.get_by_role("button", name="Повторить").click()
+    expect(page.locator(".feed")).to_contain_text("Нет событий")
+    expect(page.get_by_role("status")).to_have_text("Подключено")
+    search.fill("10.20.4.18")
     expect(rows).to_have_count(1)
     nav(page, "Обзор")
     page.locator(".jump").filter(has_text="Аномалии ML").locator(".pending").click()
@@ -170,6 +222,17 @@ def analyst(page, base, password, key, sql):
     expect(card).to_contain_text("1\u00a0530")
     expect(page.locator(".feed-head")).to_contain_text("По обновлению")
     capture(page, "journal-ml")
+    page.set_viewport_size({"width": 390, "height": 844})
+    toggle = page.get_by_role("button", name="Фильтры · 4")
+    expect(page.locator(".filter-summary")).to_contain_text("Возможный перебор паролей")
+    expect(detector).to_be_hidden()
+    toggle.click()
+    expect(detector).to_be_visible()
+    expect(detector).to_have_value("lightgbm")
+    toggle.click()
+    expect(search).to_have_value("10.20.4.18")
+    expect(rows).to_have_count(1)
+    page.set_viewport_size({"width": 1440, "height": 960})
     page.get_by_role("button", name="Подтвердить угрозу").click()
     expect(card).to_have_attribute("data-revision", "2")
     expect(card.locator(".tag")).to_have_text("Подтверждено")
@@ -247,8 +310,16 @@ def concurrent_review(page, base, password, reviewer):
 
 def admin(page, base, password):
     login(page, base, password, "operator", journal=False)
+    nav(page, "Угрозы")
+    expect(page.locator(".review")).to_contain_text("Только просмотр")
+    expect(page.locator(".review button")).to_have_count(0)
     nav(page, "Пользователи")
-    page.get_by_role("button", name="Добавить").click()
+    add = page.get_by_role("button", name="Добавить")
+    add.press("Enter")
+    expect(page.get_by_label("Логин")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(add).to_be_focused()
+    add.click()
     page.get_by_label("Логин").fill("observer")
     page.get_by_label("Пароль", exact=True).fill(secrets.token_hex(24))
     page.get_by_role("button", name="Создать аккаунт").click()
@@ -259,6 +330,7 @@ def admin(page, base, password):
     page.get_by_role("checkbox", name="Заблокировать вход").check()
     page.get_by_label("Новый пароль").fill(secrets.token_hex(24))
     page.get_by_role("button", name="Сохранить изменения").click()
+    expect(user).to_be_focused()
     expect(user).to_contain_text("Аналитик")
     expect(user).to_contain_text("Заблокирован")
     expect(page.locator(".entry").first).to_contain_text("Пароль изменён")
@@ -291,7 +363,7 @@ def main():
             assert report["reviews"] == report["user_changes"] == 2
             assert not errors, errors
             report.update(checked_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                          browser=browser.version, postgres=sql("SHOW server_version"), widths=[390, 1440])
+                          browser=browser.version, postgres=sql("SHOW server_version"), widths=WIDTHS)
             print(json.dumps(report, indent=2))
         browser.close()
 

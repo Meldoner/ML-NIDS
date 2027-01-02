@@ -66,12 +66,12 @@ export function Card({event: e, canDecide, back, pin, outside}: {
   }));
   return <article className="panel card" data-episode-id={e.episode_id} data-revision={e.revision}>
     <div className="card-tools">
-      <button onClick={back}><Icon name="back"/>К списку</button>
+      <button onClick={back} title="К списку (Esc)" aria-keyshortcuts="Escape"><Icon name="back"/>К списку</button>
       <span>{e.sensor_id} · {detector(e)}</span>
     </div>
     {outside && <p className="notice">После обновления карточка больше не подходит под фильтры.</p>}
     <div className="heading">
-      <span className={"target " + e.severity}><Icon name={!e.rule ? "ml" : e.rule.includes("scan") ? "scan" : "pulse"}/></span>
+      <span className={e.rule ? "target" : "target ml"}><Icon name={!e.rule ? "ml" : e.rule.includes("scan") ? "scan" : "pulse"}/></span>
       <div><h2>{title(e)}</h2><span className="muted">Обнаружено {date(e.detected_at_us)} · {time(e.detected_at_us)} UTC</span></div>
       <span className={"tag " + e.review_status}>{reviews[e.review_status]}</span>
     </div>

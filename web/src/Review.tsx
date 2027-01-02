@@ -49,6 +49,7 @@ export function Review({episode, canDecide, pin}: {episode: Episode; canDecide: 
   }
 
   return <section className="review" aria-label="Решение аналитика">
+    {!canDecide && <p className="muted">Только просмотр. Для изменения статуса нужна роль аналитика.</p>}
     {canDecide && <div className="actions">
       {episode.review_status !== "confirmed" &&
         <button className="confirm" disabled={pending || queued===episode.revision} onClick={() => submit("confirmed")}>Подтвердить угрозу</button>}
